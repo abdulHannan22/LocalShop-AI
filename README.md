@@ -92,6 +92,10 @@ npm run db:migrate
 npm run dev:portable
 ```
 
+Vercel deployments run `prisma migrate deploy` before the production build.
+The deployment must provide `DATABASE_URL` (and `DIRECT_DATABASE_URL` when
+required by the database provider) to the build environment.
+
 Open the URL printed by Vite (normally `http://localhost:3000`).
 
 macOS/Linux equivalents:

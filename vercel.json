@@ -1,0 +1,5 @@
+{
+  "buildCommand": "prisma migrate deploy && npm run build",
+  "installCommand": "npm ci",
+  "framework": "vite"
+}

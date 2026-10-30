@@ -165,7 +165,11 @@ export function Storefront({ slug }: { slug: string }) {
   useEffect(() => {
     fetch(`/api/catalog?store=${encodeURIComponent(slug)}`)
       .then(async (r) => {
-        const data = await r.json() as { merchant?: { name: string }; products?: CatalogProduct[]; error?: string };
+        const text = await r.text();
+        let data: { merchant?: { name: string }; products?: CatalogProduct[]; error?: string } = {};
+        if (text.trim()) {
+          try { data = JSON.parse(text) as typeof data; } catch { throw new Error("Store returned an invalid response."); }
+        }
         if (!r.ok) throw new Error(data.error ?? "Store unavailable");
         setStoreName(data.merchant?.name ?? "LocalShop");
         setProducts(data.products ?? []);
