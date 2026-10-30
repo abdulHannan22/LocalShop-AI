@@ -52,14 +52,11 @@ the lockfile. Open the URL printed by Vite; it is normally
 
 ## First-use workflow
 
-1. Open `/` and create or sign in to a merchant owner account.
-2. Open `/store/<slug>` to use the customer experience. Replace `<slug>` with
+1. Open `/merchant` and create or sign in to a merchant owner account.
+2. Open `/customer` for customer login/signup and active store discovery.
+3. Open `/store/<slug>` to use the customer shopping experience. Replace `<slug>` with
    the store slug created during signup.
-3. Open `/admin` with an address listed in `PLATFORM_ADMIN_EMAILS` to create
-   another merchant and invite its owner.
-4. Return to the merchant workspace and use **Staff** to invite a manager,
-   admin or sales agent.
-5. Test customer password or OTP sign-in from the storefront. OTP codes are
+4. Test customer password or OTP sign-in from the storefront. OTP codes are
    returned in the API response only when email delivery is not configured.
 
 ## Environment configuration
@@ -114,6 +111,13 @@ https://YOUR_DOMAIN/api/webhooks/razorpay
 Keep test and live credentials separate. The supplied implementation and UI are
 designed for buildathon/test use.
 
+### Database migrations
+
+`npm run db:migrate` applies the checked-in Prisma migrations, including
+persisted merchant storefront profile fields and the product active/archive
+flag. Customer storefront queries show only active products; merchant owners
+can restore archived products from the Catalogue tab.
+
 ## Verify before deployment
 
 ```powershell
@@ -131,10 +135,9 @@ Recommended manual smoke test:
 2. Checkout fails until confirmation is explicit.
 3. The selected product is revalidated for stock.
 4. The resulting order appears in the correct merchant's Orders page.
-5. Owner/admin can invite staff; non-authorized roles cannot open Staff.
-6. Platform admin can create and suspend a merchant.
-7. A suspended merchant's store slug no longer resolves.
-8. Audit view shows recommendation and operational changes.
+5. Merchant owner can manage catalogue, orders and insights.
+6. A suspended merchant's store slug no longer resolves.
+7. Audit view shows recommendation and operational changes.
 
 ## Deploy to Neon + Node hosting
 
@@ -142,9 +145,8 @@ Recommended manual smoke test:
    `DATABASE_URL`; use a direct connection for `DIRECT_DATABASE_URL` when Neon
    supplies one.
 2. Configure the required production variables in the hosting secret store:
-   `DATABASE_URL`, `CUSTOMER_SESSION_SECRET`, `MERCHANT_SESSION_SECRET`, and
-   `PLATFORM_ADMIN_EMAILS`. Add `RESEND_API_KEY` and
-   `TRANSACTIONAL_EMAIL_FROM` if customer OTP and staff email delivery are
+   `DATABASE_URL`, `CUSTOMER_SESSION_SECRET`, and `MERCHANT_SESSION_SECRET`.
+   Add `RESEND_API_KEY` and `TRANSACTIONAL_EMAIL_FROM` if customer OTP delivery is
    required.
 3. Install the locked dependencies with `npm ci`.
 4. Apply migrations before starting the new release:
@@ -168,16 +170,16 @@ by the app.
 
 After each deployment:
 
-1. Open `/` and verify merchant sign-up/sign-in and sign-out.
-2. Open an active `/store/<slug>` URL and verify catalogue loading.
-3. Register a customer and verify that a password sign-in works. If Resend is
+1. Open `/merchant` and verify merchant sign-up/sign-in and sign-out.
+2. Open `/customer` and verify customer sign-in/sign-up and sign-out.
+3. Open an active `/store/<slug>` URL and verify catalogue loading.
+4. Register a customer and verify that a password sign-in works. If Resend is
    configured, request and consume an OTP as well.
-4. Submit a recommendation and confirm that checkout is blocked until the
+5. Submit a recommendation and confirm that checkout is blocked until the
    explicit confirmation step.
-5. With Razorpay test credentials, create one test link and deliver one signed
+6. With Razorpay test credentials, create one test link and deliver one signed
    webhook. Without credentials, confirm the UI labels the simulation clearly.
-6. Check `/admin`, staff permissions, orders and audit events with authorized
-   accounts only.
+7. Check orders and audit events with authorized accounts only.
 
 ## Troubleshooting
 

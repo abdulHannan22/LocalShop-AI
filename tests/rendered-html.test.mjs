@@ -6,9 +6,9 @@ const fromRoot = (path) => new URL(`../${path}`, import.meta.url);
 
 test("production build contains all application surfaces", async () => {
   const server = await readFile(fromRoot("dist/server/index.js"), "utf8");
-  assert.match(server, /Catalogue/, "merchant workspace is missing");
+  assert.match(server, /\/merchant/, "merchant portal route is missing");
   assert.match(server, /Storefront/, "customer storefront is missing");
-  assert.match(server, /Platform admin/, "platform admin is missing");
+  assert.match(server, /\/customer/, "customer portal route is missing");
   assert.match(server, /checkout\/verify/, "payment verification route is missing");
 });
 

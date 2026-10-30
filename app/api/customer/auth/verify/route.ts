@@ -1,6 +1,10 @@
 import { customerSessionCookieHeader, signCustomerSession, verifyCustomerOtp } from "../../../../../lib/customer-auth";
+import { checkRateLimit, clientIp, rateLimitResponse } from "../../../../../lib/rate-limit";
 
 export async function POST(request: Request) {
+  const rateLimit = checkRateLimit(clientIp(request), "login");
+  if (!rateLimit.allowed) return rateLimitResponse(rateLimit.retryAfterSeconds);
+
   let payload: { email?: string; code?: string };
   try {
     payload = (await request.json()) as typeof payload;

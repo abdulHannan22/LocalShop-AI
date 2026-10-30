@@ -5,11 +5,12 @@ for small retailers. Customers describe what they need in natural language;
 the backend extracts structured intent, ranks only real in-stock products, and
 creates a Razorpay **test** checkout only after explicit confirmation.
 
-The same application includes three experiences:
+The same application includes three core user experiences:
 
-- Customer storefront: `/store/nova-store`
-- Merchant workspace: `/`
-- Platform administration: `/admin`
+- Public landing page: `/`
+- Merchant login/signup + workspace: `/merchant`
+- Customer login/signup portal: `/customer`
+- Customer storefront: `/store/nova-clothing`
 
 The application runs as a Node.js/Vinext service with Neon Postgres. It is
 designed for a managed HTTPS deployment, and the payment integration is
@@ -21,22 +22,30 @@ Small retailers lose sales because customers describe a problem or budget—not
 an exact product name. LocalShop AI shortens the journey from “I need wireless
 headphones under ₹2,000 for online classes” to an explainable recommendation
 and confirmation-gated checkout. Retailers control catalogue truth, stock,
-orders, staff roles and audit history.
+orders and audit history.
 
 ## Working capabilities
 
 - Multiple isolated merchant tenants and customer storefront slugs.
-- Platform-admin merchant onboarding, activation and suspension.
-- Merchant owner, admin, manager and sales-agent roles.
-- Email-based staff invitations, activation and suspension.
+- Merchant owner role with isolated, store-scoped access.
+- Customer account login/signup and order visibility.
 - Durable Postgres tables (Neon) for tenants, identities, memberships, products,
   sessions, orders and audit events.
 - Gemini structured intent extraction with a deterministic offline fallback.
 - Server-side product ranking; the AI never controls price, stock or payment.
 - Confirmation-gated Razorpay test Payment Links and verified webhooks.
+- Catalogue search and stock filters, direct product editing, and inventory controls.
+- Product archive/restore lifecycle and persisted merchant storefront profile.
+- Order search/status filters with fulfilment transition controls.
+- Merchant insights for inventory risk, checkout activity, AI sessions and unmatched
+  category demand from real shopping sessions, including checkout conversion.
 - Catalogue, inventory, orders, insights, audit and integration dashboards.
 - Security headers, server-side authorization and tenant-scoped queries.
 - Local safe mode: no paid credentials are required to demonstrate the flow.
+- Platform administrator console at `/admin` for merchant onboarding, suspension
+  and platform metrics.
+- Health endpoint at `/api/health`, plus starter privacy and terms surfaces at
+  `/privacy` and `/terms` for production policy customization.
 
 ## Architecture
 
@@ -44,7 +53,6 @@ orders, staff roles and audit history.
 flowchart LR
   C[Customer storefront] --> API[Worker API routes]
   M[Merchant workspace] --> API
-  A[Platform admin] --> API
   API --> AUTH[Identity + RBAC + tenant resolver]
   API --> AI[Gemini or deterministic intent]
   AUTH --> DB[(Neon Postgres)]
@@ -96,7 +104,7 @@ npm run db:migrate
 npm run dev:portable
 ```
 
-Create a merchant owner account from `/`. Customers use the storefront's
+Create a merchant owner account from `/merchant`. Customers use `/customer` or the storefront's
 password or OTP flow. `DEV_*` values are local-only compatibility settings;
 never enable `DEV_AUTOLOGIN` in production.
 

@@ -7,9 +7,9 @@ LocalShop AI is used by both sides of a retail transaction:
 1. A **customer** opens a merchant storefront, describes a need, receives
    catalogue-grounded recommendations, selects a product and explicitly
    confirms checkout.
-2. A **retailer team** manages products, inventory, orders, insights, staff and
+2. A **merchant owner** manages products, inventory, orders, insights and
    the audit trail in an authenticated workspace.
-3. A **platform administrator** onboards and governs merchant tenants.
+3. A **customer account** signs in to track orders and request cancellation.
 
 The real-world problem is guided product discovery for small retailers that
 cannot provide a human sales assistant in every customer conversation.
@@ -45,8 +45,8 @@ email/password session cookie. Customer identity uses password or OTP session
 cookies. A separate hosted deployment can provide verified
 `oai-authenticated-user-*` request headers for the platform identity path.
 `DEV_*` values are local-development compatibility settings only. Identity
-resolution occurs only on protected merchant/admin routes; public storefront
-requests resolve a store slug without provisioning a staff account.
+resolution occurs only on protected merchant routes; public storefront
+requests resolve a store slug without provisioning a merchant account.
 
 Create the first merchant owner through the signup flow. Set
 `PLATFORM_ADMIN_EMAILS` before opening a deployment to identify platform
@@ -56,16 +56,10 @@ either one invalidates the corresponding sessions.
 
 ### Roles and permissions
 
-| Role | Catalogue | Inventory | Orders | Insights/audit | Staff |
-|---|---|---|---|---|---|
-| Owner | Write | Write | Read/write | Read | Manage |
-| Merchant admin | Write | Write | Read/write | Read | Manage |
-| Manager | No product-definition edits | Write | Read/write | Read | No |
-| Sales agent | No | No | Read | No | No |
-| Platform admin | Tenant governance | — | — | — | — |
-
-Owner memberships are protected from staff-status edits. Invited users activate
-their membership only when the verified sign-in email matches the invitation.
+| Role | Catalogue | Inventory | Orders | Insights/audit |
+|---|---|---|---|---|
+| Merchant owner | Write | Write | Read/write | Read |
+| Customer | Storefront only | — | Own orders only | Own order history |
 
 ### Tenant isolation rule
 
@@ -79,13 +73,13 @@ arbitrary tenant ID.
 
 | Table | Purpose |
 |---|---|
-| `merchants` | Tenant name, unique storefront slug and active/suspended state |
-| `users` | Verified staff/platform identities and last-seen time |
-| `memberships` | User/email-to-merchant role and invitation state |
-| `products` | Tenant catalogue, price, stock, rating and search tags |
+| `merchants` | Tenant name, unique storefront slug, active/suspended state and storefront profile |
+| `users` | Verified merchant identities and last-seen time |
+| `memberships` | Merchant-owner membership binding |
+| `products` | Tenant catalogue, price, stock, rating, search tags and active/archive state |
 | `shopping_sessions` | Customer request, structured intent and engine |
 | `checkout_events` | Order number, authoritative amount, provider and status |
-| `audit_events` | AI, catalogue, inventory, staff, order and payment evidence |
+| `audit_events` | AI, catalogue, inventory, order and payment evidence |
 
 Prisma schema lives in `prisma/schema.prisma`; migrations are under
 `prisma/migrations/`. Run `npm run db:migrate` to apply pending migrations.
@@ -100,21 +94,18 @@ Prisma schema lives in `prisma/schema.prisma`; migrations are under
 - Requires product selection plus explicit confirmation.
 - Returns a safe simulation or Razorpay test link with an order number.
 
-### Merchant workspace — `/`
+### Merchant workspace — `/merchant`
 
 - **Sales agent:** assisted recommendation and checkout flow.
-- **Catalogue:** product creation and stock adjustment.
+- **Catalogue:** product creation, editing, search/filtering, stock adjustment and archive/restore.
+- **Settings:** persisted store name, tagline, description and HTTPS logo URL.
 - **Orders:** provider/status queue and fulfil/cancel operations.
-- **Insights:** products, stock risk, sessions, orders and revenue intent.
+- **Insights:** products, stock risk, sessions, orders, demand gaps, conversion and revenue intent.
 - **Audit:** explainable operational/AI/payment event timeline.
-- **Staff:** invitation plus activation/suspension for authorized roles.
+### Public landing and customer access
 
-### Platform admin — `/admin`
-
-- Create a merchant and invited owner.
-- View storefront URLs and membership counts.
-- Activate or suspend a merchant.
-- A suspended merchant cannot be resolved by its public store slug.
+- `/` presents the production-style landing page with product positioning.
+- `/customer` provides customer login/signup and active-store discovery links.
 
 ## 6. API surface
 
@@ -123,13 +114,15 @@ Prisma schema lives in `prisma/schema.prisma`; migrations are under
 | GET | `/api/catalog?store=:slug` | Storefront |
 | POST | `/api/recommend` | Storefront or merchant |
 | POST | `/api/checkout` | Storefront or merchant; confirmation required |
-| GET/POST | `/api/catalog` | Merchant; write requires owner/admin |
+| GET/POST | `/api/catalog` | Merchant owner |
 | PATCH | `/api/catalog/:id` | Tenant-scoped catalogue/inventory permission |
 | GET/PATCH | `/api/orders` | Tenant-scoped order permission |
 | GET | `/api/insights` | Tenant-scoped insights permission |
 | GET | `/api/audit` | Tenant-scoped audit permission |
-| GET/POST/PATCH | `/api/staff` | Owner or merchant admin |
-| GET/POST/PATCH | `/api/admin/merchants` | Platform administrator |
+| GET/POST/PATCH | `/api/admin/merchants` | Platform administrator only |
+| GET | `/api/health` | Public readiness probe; returns 503 when Postgres is unavailable |
+| GET | `/privacy` | Static privacy-policy starter surface |
+| GET | `/terms` | Static terms-of-service starter surface |
 | POST | `/api/webhooks/razorpay` | Valid Razorpay HMAC signature |
 
 ## 7. Security controls implemented
@@ -144,8 +137,7 @@ Prisma schema lives in `prisma/schema.prisma`; migrations are under
   referrer and permissions policies.
 - Environment-based secrets; `.env` and hosting identity are ignored by Git.
 - Input format and allowed-status validation at API boundaries.
-- Audit records for recommendation, inventory, checkout, order, staff and
-  platform-governance actions.
+- Audit records for recommendation, inventory, checkout and order actions.
 
 ## 8. Failure behavior
 
@@ -159,7 +151,7 @@ Prisma schema lives in `prisma/schema.prisma`; migrations are under
 
 ```text
 app/
-  admin/ + admin-console.tsx       platform administration
+  admin/ + admin-console.tsx       reserved platform administration
   store/[slug]/ + storefront.tsx  customer storefront
   api/                            server endpoints
   localshop-workspace.tsx         merchant workspace
@@ -182,7 +174,7 @@ Before deploying a release:
 - configure `DATABASE_URL` and, when needed, `DIRECT_DATABASE_URL` in the
   hosting secret store;
 - start the service with `npm run start` behind HTTPS;
-- configure `PLATFORM_ADMIN_EMAILS` and both session secrets;
+- configure both session secrets;
 - set the Razorpay webhook to `/api/webhooks/razorpay` on the public domain and
   verify one signed test event;
 - confirm backups and a migration rollback/restore procedure before live data.

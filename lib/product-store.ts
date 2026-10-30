@@ -15,6 +15,7 @@ function rowToProduct(row: {
   tags: string;
   accent: string;
   imageUrl: string | null;
+  active: boolean;
 }): CatalogProduct {
   let tags: string[] = [];
   try {
@@ -23,7 +24,7 @@ function rowToProduct(row: {
   } catch {
     tags = [];
   }
-  return { id: row.id, name: row.name, category: row.category, price: row.price, rating: row.rating, inventory: row.inventory, description: row.description, tags, accent: row.accent, imageUrl: row.imageUrl };
+  return { id: row.id, name: row.name, category: row.category, price: row.price, rating: row.rating, inventory: row.inventory, description: row.description, tags, accent: row.accent, imageUrl: row.imageUrl, active: row.active };
 }
 
 async function seedIfEmpty(merchantId: string) {
@@ -55,9 +56,9 @@ async function seedIfEmpty(merchantId: string) {
   });
 }
 
-export async function listProducts(merchantId = DEMO_MERCHANT_ID): Promise<CatalogProduct[]> {
+export async function listProducts(merchantId = DEMO_MERCHANT_ID, includeInactive = false): Promise<CatalogProduct[]> {
   await seedIfEmpty(merchantId);
-  const rows = await prisma.product.findMany({ where: { merchantId }, orderBy: { id: "asc" } });
+  const rows = await prisma.product.findMany({ where: includeInactive ? { merchantId } : { merchantId, active: true }, orderBy: { id: "asc" } });
   return rows.map(rowToProduct);
 }
 

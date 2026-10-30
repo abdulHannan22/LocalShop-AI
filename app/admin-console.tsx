@@ -10,6 +10,7 @@ type Merchant = {
   memberCount: number;
   createdAt: string;
 };
+type PlatformMetrics = { users: number; customers: number; products: number; orders: number; sessions: number };
 
 export function AdminConsole() {
   const [merchants, setMerchants] = useState<Merchant[]>([]);
@@ -18,15 +19,17 @@ export function AdminConsole() {
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [metrics, setMetrics] = useState<PlatformMetrics | null>(null);
 
   async function load() {
     setLoading(true);
     const response = await fetch("/api/admin/merchants");
-    const data = await response.json() as { merchants?: Merchant[]; error?: string };
+    const data = await response.json() as { merchants?: Merchant[]; metrics?: PlatformMetrics; error?: string };
     setLoading(false);
     if (!response.ok) return setError(data.error ?? "Admin access failed");
     setError("");
     setMerchants(data.merchants ?? []);
+    setMetrics(data.metrics ?? null);
   }
 
   useEffect(() => { load().catch(() => setError("Admin access failed")); }, []);
@@ -66,11 +69,11 @@ export function AdminConsole() {
       <aside>
         <a href="/" className="store-logo"><span>L</span><strong>LocalShop AI</strong></a>
         <p>Platform operations</p>
-        <nav><a className="active" href="/admin">Merchants</a><a href="/">Merchant workspace</a><a href="/store/nova-store">Customer storefront</a></nav>
+        <nav><a className="active" href="/admin">Merchants</a><a href="/merchant">Merchant workspace</a><a href="/store/nova-clothing">Customer storefront</a></nav>
       </aside>
       <section>
         <header><div><p className="eyebrow">Platform administration</p><h1>Merchant governance and system access</h1></div><button type="button" onClick={load}>Refresh</button></header>
-        <div className="platform-metrics"><article><span>Merchants</span><strong>{merchants.length}</strong></article><article><span>Active</span><strong>{merchants.filter((item) => item.status === "active").length}</strong></article><article><span>Staff memberships</span><strong>{merchants.reduce((sum, item) => sum + item.memberCount, 0)}</strong></article></div>
+        <div className="platform-metrics"><article><span>Merchants</span><strong>{merchants.length}</strong></article><article><span>Active</span><strong>{merchants.filter((item) => item.status === "active").length}</strong></article><article><span>Owners</span><strong>{merchants.reduce((sum, item) => sum + item.memberCount, 0)}</strong></article><article><span>Customers</span><strong>{metrics?.customers ?? "—"}</strong></article><article><span>Products</span><strong>{metrics?.products ?? "—"}</strong></article><article><span>Orders</span><strong>{metrics?.orders ?? "—"}</strong></article><article><span>AI sessions</span><strong>{metrics?.sessions ?? "—"}</strong></article></div>
         <form className="merchant-create-form" onSubmit={create}>
           <div><strong>Onboard a merchant</strong><span>Create an isolated store and invite its first owner.</span></div>
           <label>Store name<input required maxLength={80} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Acme Electronics" /></label>

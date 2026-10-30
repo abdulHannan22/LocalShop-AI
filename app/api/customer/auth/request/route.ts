@@ -1,8 +1,12 @@
 import { requestCustomerOtp } from "../../../../../lib/customer-auth";
+import { checkRateLimit, clientIp, rateLimitResponse } from "../../../../../lib/rate-limit";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: Request) {
+  const rateLimit = checkRateLimit(clientIp(request), "login");
+  if (!rateLimit.allowed) return rateLimitResponse(rateLimit.retryAfterSeconds);
+
   let payload: { email?: string };
   try {
     payload = (await request.json()) as typeof payload;

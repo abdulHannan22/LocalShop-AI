@@ -30,10 +30,11 @@ export async function PATCH(
       : Response.json({ error: "Product not found." }, { status: 404 });
   }
 
-  const patch: Record<string, string | number | string[] | null> = {};
+  const patch: Record<string, string | number | string[] | boolean | null> = {};
   for (const key of ["name", "category", "description", "accent"] as const) {
     if (typeof body[key] === "string" && body[key].trim()) patch[key] = body[key].trim();
   }
+  if (typeof body.active === "boolean") patch.active = body.active;
   for (const key of ["price", "inventory", "rating"] as const) {
     const value = Number(body[key]);
     if (Number.isFinite(value) && value >= 0) patch[key] = value;

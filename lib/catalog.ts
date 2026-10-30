@@ -18,6 +18,7 @@ export type CatalogProduct = {
   tags: string[];
   accent: string;
   imageUrl?: string | null;
+  active?: boolean;
 };
 
 export type RankedProduct = CatalogProduct & {

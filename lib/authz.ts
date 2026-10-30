@@ -13,7 +13,7 @@ export const DEMO_MERCHANTS = [
   { id: "merchant_orbit",   name: "Orbit Sports",       slug: "orbit-sports" },
 ] as const;
 
-export type MerchantRole = "owner" | "admin" | "manager" | "sales_agent";
+export type MerchantRole = "owner";
 export type Permission =
   | "catalogue:write"
   | "inventory:write"
@@ -21,7 +21,6 @@ export type Permission =
   | "orders:write"
   | "insights:read"
   | "audit:read"
-  | "staff:manage"
   | "platform:admin";
 
 export type Actor = {
@@ -36,10 +35,7 @@ export type Actor = {
 };
 
 const rolePermissions: Record<MerchantRole, Permission[]> = {
-  owner:       ["catalogue:write", "inventory:write", "orders:read", "orders:write", "insights:read", "audit:read", "staff:manage"],
-  admin:       ["catalogue:write", "inventory:write", "orders:read", "orders:write", "insights:read", "audit:read", "staff:manage"],
-  manager:     ["inventory:write", "orders:read", "orders:write", "insights:read", "audit:read"],
-  sales_agent: ["orders:read"],
+  owner: ["catalogue:write", "inventory:write", "orders:read", "orders:write", "insights:read", "audit:read"],
 };
 
 async function sha256(value: string) {
@@ -89,9 +85,7 @@ export async function getActor(request: Request): Promise<Actor | null> {
   const userId = `usr_${await sha256(identity.email)}`;
 
   await ensureDemoMerchant();
-  const memberCount = await prisma.membership.count();
-  const firstUser = memberCount === 0;
-  const platformRole = configuredAdmin(identity.email) || firstUser ? "platform_admin" : "user";
+  const platformRole = configuredAdmin(identity.email) ? "platform_admin" : "user";
 
   await prisma.user.upsert({
     where: { email: identity.email },
@@ -119,35 +113,6 @@ export function can(actor: Actor | null, permission: Permission) {
   if (!actor) return false;
   if (permission === "platform:admin") return actor.platformRole === "platform_admin";
   return actor.role ? rolePermissions[actor.role].includes(permission) : false;
-}
-
-export async function listStaff(actor: Actor) {
-  if (!actor.merchantId) return [];
-  return prisma.membership.findMany({ where: { merchantId: actor.merchantId }, orderBy: { createdAt: "asc" } });
-}
-
-export async function inviteStaff(actor: Actor, email: string, role: MerchantRole) {
-  if (!actor.merchantId) return null;
-  const normalized = email.trim().toLowerCase();
-  const existing = await prisma.membership.findUnique({ where: { email: normalized } });
-  if (existing && existing.merchantId !== actor.merchantId) return null;
-  return prisma.membership.upsert({
-    where: { email: normalized },
-    update: { role, status: "invited", invitedBy: actor.userId },
-    create: { id: crypto.randomUUID(), merchantId: actor.merchantId, email: normalized, role, status: "invited", invitedBy: actor.userId },
-  });
-}
-
-export async function updateStaffMembership(
-  actor: Actor,
-  membershipId: string,
-  role: Exclude<MerchantRole, "owner">,
-  status: "active" | "suspended" | "invited",
-) {
-  if (!actor.merchantId) return null;
-  const existing = await prisma.membership.findFirst({ where: { id: membershipId, merchantId: actor.merchantId } });
-  if (!existing || existing.role === "owner") return null;
-  return prisma.membership.update({ where: { id: membershipId }, data: { role, status } });
 }
 
 export async function createMerchant(name: string, slug: string, ownerEmail: string) {

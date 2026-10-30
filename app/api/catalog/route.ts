@@ -8,12 +8,12 @@ export async function GET(request: Request) {
   if (storeSlug) {
     const merchant = await resolveMerchantBySlug(storeSlug);
     return merchant
-      ? Response.json({ merchant: { name: merchant.name, slug: merchant.slug }, products: await listProducts(merchant.id) })
+      ? Response.json({ merchant: { name: merchant.name, slug: merchant.slug, tagline: merchant.tagline, description: merchant.description, logoUrl: merchant.logoUrl }, products: await listProducts(merchant.id) })
       : Response.json({ error: "Store not found." }, { status: 404 });
   }
   const actor = await getActor(request);
   if (!actor?.merchantId) return Response.json({ error: "Merchant access is required." }, { status: actor ? 403 : 401 });
-  return Response.json({ products: await listProducts(actor.merchantId) });
+  return Response.json({ products: await listProducts(actor.merchantId, true) });
 }
 
 export async function POST(request: Request) {

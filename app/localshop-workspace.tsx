@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { type CatalogProduct, type RankedProduct, type ShoppingIntent } from "../lib/catalog";
 
-type Tab = "sales" | "catalogue" | "orders" | "insights" | "audit" | "staff";
+type Tab = "sales" | "catalogue" | "orders" | "insights" | "audit";
 
 type Actor = {
   email: string;
@@ -12,15 +12,7 @@ type Actor = {
   merchantId: string | null;
   merchantName: string | null;
   merchantSlug: string | null;
-  role: "owner" | "admin" | "manager" | "sales_agent" | null;
-};
-
-type StaffRow = {
-  id: string;
-  email: string;
-  role: "owner" | "admin" | "manager" | "sales_agent";
-  status: string;
-  createdAt: string;
+  role: "owner" | null;
 };
 
 type RecommendResponse = {
@@ -71,12 +63,18 @@ type InsightData = {
     inventoryUnits: number;
     lowStock: number;
     orders: number;
+    distinctOrders: number;
+    paidOrders: number;
+    cancelledOrders: number;
+    checkoutConversionRate: number | null;
     potentialRevenue: number;
     aiSessions: number;
     recommendationHitRate: number | null;
     recommendationOutcomes: number;
     geminiCallsToday: number;
     geminiDailyLimit: number;
+    demandSessions: number;
+    demandGaps: Array<{ category: string; requests: number; misses: number }>;
   };
   lowStock: CatalogProduct[];
   recentOrders: Order[];
@@ -84,6 +82,7 @@ type InsightData = {
 
 type IntegrationStatus = {
   actor: Actor | null;
+  merchant: { name: string; slug: string; tagline: string | null; description: string | null; logoUrl: string | null } | null;
   integrations: { gemini: boolean; razorpay: boolean; webhook: boolean };
   storage: string;
 };
@@ -110,7 +109,6 @@ const viewCopy: Record<Tab, { eyebrow: string; title: string }> = {
   orders: { eyebrow: "Order operations", title: "Track every test checkout from creation to fulfilment." },
   insights: { eyebrow: "Merchant intelligence", title: "Understand demand, stock risk and checkout activity." },
   audit: { eyebrow: "Trust and safety", title: "Review every AI and payment decision." },
-  staff: { eyebrow: "Identity and access", title: "Invite staff and control merchant permissions." },
 };
 
 const navItems: Array<{ id: Tab; icon: string; label: string }> = [
@@ -119,7 +117,6 @@ const navItems: Array<{ id: Tab; icon: string; label: string }> = [
   { id: "orders", icon: "◇", label: "Orders" },
   { id: "insights", icon: "↗", label: "Insights" },
   { id: "audit", icon: "≡", label: "Audit trail" },
-  { id: "staff", icon: "◎", label: "Staff" },
 ];
 
 function formatPrice(value: number) {
@@ -165,9 +162,15 @@ export function LocalShopWorkspace() {
   const [showProductForm, setShowProductForm] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [status, setStatus] = useState<IntegrationStatus | null>(null);
-  const [staff, setStaff] = useState<StaffRow[]>([]);
-  const [staffInvite, setStaffInvite] = useState({ email: "", role: "sales_agent" as StaffRow["role"] });
   const [newProduct, setNewProduct] = useState({ name: "", category: "", price: "", inventory: "", description: "", imageUrl: "" });
+  const [catalogueQuery, setCatalogueQuery] = useState("");
+  const [catalogueStockFilter, setCatalogueStockFilter] = useState<"all" | "low" | "out">("all");
+  const [editingProductId, setEditingProductId] = useState<number | null>(null);
+  const [editingProduct, setEditingProduct] = useState({ name: "", category: "", price: "", inventory: "", description: "", imageUrl: "" });
+  const [orderQuery, setOrderQuery] = useState("");
+  const [orderStatusFilter, setOrderStatusFilter] = useState("all");
+  const [storeSettings, setStoreSettings] = useState({ name: "", tagline: "", description: "", logoUrl: "" });
+  const [settingsSaving, setSettingsSaving] = useState(false);
 
   const selectedProduct = results.find((item) => item.id === selectedId) ?? null;
 
@@ -190,9 +193,57 @@ export function LocalShopWorkspace() {
     setInsights(await api<InsightData>("/api/insights"));
   }
 
-  async function loadStaff() {
-    const payload = await api<{ staff: StaffRow[] }>("/api/staff");
-    setStaff(payload.staff);
+  async function saveStoreSettings(event: FormEvent) {
+    event.preventDefault();
+    setSettingsSaving(true);
+    setError("");
+    try {
+      const payload = await api<{ settings: typeof storeSettings }>("/api/merchant/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(storeSettings),
+      });
+      setStoreSettings({
+        name: payload.settings.name,
+        tagline: payload.settings.tagline ?? "",
+        description: payload.settings.description ?? "",
+        logoUrl: payload.settings.logoUrl ?? "",
+      });
+      setNotice("Store profile saved");
+      setShowSettings(false);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Store profile could not be saved.");
+    } finally {
+      setSettingsSaving(false);
+    }
+  }
+
+  function openSettings() {
+    const merchant = status?.merchant;
+    if (merchant) {
+      setStoreSettings({
+        name: merchant.name,
+        tagline: merchant.tagline ?? "",
+        description: merchant.description ?? "",
+        logoUrl: merchant.logoUrl ?? "",
+      });
+    }
+    setShowSettings(true);
+  }
+
+  async function toggleProduct(product: CatalogProduct) {
+    setError("");
+    try {
+      const payload = await api<{ product: CatalogProduct }>(`/api/catalog/${product.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ active: product.active === false }),
+      });
+      setCatalogueProducts((items) => items.map((item) => item.id === payload.product.id ? payload.product : item));
+      setNotice(`${payload.product.name} ${payload.product.active === false ? "archived" : "restored"}`);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Product lifecycle could not be updated.");
+    }
   }
 
   useEffect(() => {
@@ -204,7 +255,7 @@ export function LocalShopWorkspace() {
     if (tab === "sales") return;
     setViewLoading(true);
     setError("");
-    const loader = tab === "catalogue" ? loadCatalogue : tab === "orders" ? loadOrders : tab === "insights" ? loadInsights : tab === "staff" ? loadStaff : loadAudit;
+    const loader = tab === "catalogue" ? loadCatalogue : tab === "orders" ? loadOrders : tab === "insights" ? loadInsights : loadAudit;
     loader().catch((requestError) => setError(requestError instanceof Error ? requestError.message : "Could not load this view.")).finally(() => setViewLoading(false));
   }, [tab]);
 
@@ -303,6 +354,41 @@ export function LocalShopWorkspace() {
     }
   }
 
+  function startEditingProduct(product: CatalogProduct) {
+      setEditingProductId(product.id);
+      setEditingProduct({
+        name: product.name,
+        category: product.category,
+        price: String(product.price),
+        inventory: String(product.inventory),
+        description: product.description,
+        imageUrl: product.imageUrl ?? "",
+      });
+      setError("");
+    }
+
+  async function saveProduct(event: FormEvent) {
+      event.preventDefault();
+      if (editingProductId === null) return;
+      setError("");
+      try {
+        const payload = await api<{ product: CatalogProduct }>(`/api/catalog/${editingProductId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...editingProduct,
+            price: Number(editingProduct.price),
+            inventory: Number(editingProduct.inventory),
+          }),
+        });
+        setCatalogueProducts((items) => items.map((item) => item.id === payload.product.id ? payload.product : item));
+        setEditingProductId(null);
+        setNotice(`${payload.product.name} updated`);
+      } catch (requestError) {
+        setError(requestError instanceof Error ? requestError.message : "Product could not be updated.");
+    }
+  }
+
   const ORDER_STATUS_LABELS: Record<string, string> = { ready: "Ready", created: "Created", paid: "Paid", packed: "Packed", shipped: "Shipped", delivered: "Delivered", cancellation_requested: "Return requested", cancelled: "Cancelled" };
 
   function orderActions(status: string): Array<{ label: string; next: string }> {
@@ -330,40 +416,9 @@ export function LocalShopWorkspace() {
         body: JSON.stringify({ checkoutId, status: nextStatus }),
       });
       setOrders((items) => items.map((order) => order.checkoutId === checkoutId ? { ...order, status: nextStatus } : order));
+      setNotice(`Order ${checkoutId.slice(0, 8)} moved to ${ORDER_STATUS_LABELS[nextStatus] ?? nextStatus}`);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Order could not be updated.");
-    }
-  }
-
-  async function inviteStaffMember(event: FormEvent) {
-    event.preventDefault();
-    setError("");
-    try {
-      const payload = await api<{ membership: StaffRow }>("/api/staff", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(staffInvite),
-      });
-      setStaff((items) => [...items.filter((item) => item.email !== payload.membership.email), payload.membership]);
-      setStaffInvite({ email: "", role: "sales_agent" });
-      setNotice(`${payload.membership.email} invited as ${payload.membership.role}`);
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Staff invitation failed.");
-    }
-  }
-
-  async function updateStaffMember(member: StaffRow, status: "active" | "suspended") {
-    setError("");
-    try {
-      const payload = await api<{ membership: StaffRow }>("/api/staff", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ membershipId: member.id, role: member.role, status }),
-      });
-      setStaff((items) => items.map((item) => item.id === member.id ? payload.membership : item));
-      setNotice(`${member.email} ${status === "suspended" ? "suspended" : "activated"}`);
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Staff membership could not be updated.");
     }
   }
 
@@ -373,12 +428,7 @@ export function LocalShopWorkspace() {
     intent.useCase,
     ...intent.features.slice(0, 2),
   ].filter(Boolean) as string[];
-  const actorRole = status?.actor?.role;
-  const visibleNavItems = navItems.filter((item) => {
-    if (actorRole === "sales_agent") return item.id === "sales" || item.id === "orders";
-    if (item.id === "staff") return actorRole === "owner" || actorRole === "admin";
-    return true;
-  });
+  const visibleNavItems = navItems;
 
   function renderSales() {
     return (
@@ -410,30 +460,33 @@ export function LocalShopWorkspace() {
   }
 
   function renderCatalogue() {
-    return <section className="admin-view"><div className="view-toolbar"><div><h2>Product catalogue</h2><p>Stock changes immediately affect recommendations and checkout validation.</p></div><button className="primary-action" type="button" onClick={() => setShowProductForm((value) => !value)}>{showProductForm ? "Close form" : "+ Add product"}</button></div>{showProductForm && <form className="product-form" onSubmit={addProduct}><label>Product name<input required value={newProduct.name} onChange={(event) => setNewProduct({ ...newProduct, name: event.target.value })} /></label><label>Category<input required value={newProduct.category} onChange={(event) => setNewProduct({ ...newProduct, category: event.target.value })} /></label><label>Price (₹)<input required min="1" type="number" value={newProduct.price} onChange={(event) => setNewProduct({ ...newProduct, price: event.target.value })} /></label><label>Opening stock<input required min="0" type="number" value={newProduct.inventory} onChange={(event) => setNewProduct({ ...newProduct, inventory: event.target.value })} /></label><label className="wide-field">Description<input required value={newProduct.description} onChange={(event) => setNewProduct({ ...newProduct, description: event.target.value })} /></label><label className="wide-field">Image URL (optional)<input type="url" placeholder="https://…" value={newProduct.imageUrl} onChange={(event) => setNewProduct({ ...newProduct, imageUrl: event.target.value })} /></label><button type="submit">Save product</button></form>}{error && <div className="admin-error" role="alert">{error}</div>}{viewLoading ? <div className="view-loading">Loading catalogue…</div> : catalogueProducts.length === 0 ? (
-      <div className="empty-state">
-        <strong>Your catalogue is empty</strong>
-        <p>Add your first product to start selling through the AI assistant.</p>
-        <button type="button" onClick={() => setShowProductForm(true)}>Add your first product</button>
-      </div>
-    ) : <div className="catalogue-grid">{catalogueProducts.map((product) => <article className="catalogue-card" key={product.id}><div className={`catalogue-swatch ${product.accent}`}>{product.imageUrl ? <img src={product.imageUrl} alt={product.name} loading="lazy" /> : null}<span>{product.category}</span><b>#{product.id}</b></div><div className="catalogue-copy"><div><h3>{product.name}</h3><strong>{formatPrice(product.price)}</strong></div><p>{product.description}</p><div className="catalogue-meta"><span>★ {product.rating}</span><span className={product.inventory < 10 ? "low-stock" : ""}>{product.inventory} units</span></div><div className="stock-control"><button type="button" onClick={() => adjustStock(product.id, -1)} disabled={product.inventory === 0}>−</button><strong>{product.inventory}</strong><button type="button" onClick={() => adjustStock(product.id, 1)}>+</button><span>Adjust stock</span></div></div></article>)}</div>}</section>;
+    const filteredProducts = catalogueProducts.filter((product) => {
+      const matchesQuery = `${product.name} ${product.category} ${product.description}`.toLowerCase().includes(catalogueQuery.trim().toLowerCase());
+      const matchesStock = catalogueStockFilter === "all" || (catalogueStockFilter === "low" && product.inventory > 0 && product.inventory < 10) || (catalogueStockFilter === "out" && product.inventory === 0);
+      return matchesQuery && matchesStock;
+    });
+    return <section className="admin-view">
+      <div className="view-toolbar"><div><h2>Product catalogue</h2><p>Keep product truth, pricing and live stock ready for AI discovery.</p></div><button className="primary-action" type="button" onClick={() => setShowProductForm((value) => !value)}>{showProductForm ? "Close form" : "+ Add product"}</button></div>
+      <div className="catalogue-toolbar"><input aria-label="Search catalogue" placeholder="Search products…" value={catalogueQuery} onChange={(event) => setCatalogueQuery(event.target.value)} /><select aria-label="Filter stock" value={catalogueStockFilter} onChange={(event) => setCatalogueStockFilter(event.target.value as "all" | "low" | "out")}><option value="all">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option></select></div>
+      {showProductForm && <form className="product-form" onSubmit={addProduct}><label>Product name<input required value={newProduct.name} onChange={(event) => setNewProduct({ ...newProduct, name: event.target.value })} /></label><label>Category<input required value={newProduct.category} onChange={(event) => setNewProduct({ ...newProduct, category: event.target.value })} /></label><label>Price (₹)<input required min="1" type="number" value={newProduct.price} onChange={(event) => setNewProduct({ ...newProduct, price: event.target.value })} /></label><label>Opening stock<input required min="0" type="number" value={newProduct.inventory} onChange={(event) => setNewProduct({ ...newProduct, inventory: event.target.value })} /></label><label className="wide-field">Description<input required value={newProduct.description} onChange={(event) => setNewProduct({ ...newProduct, description: event.target.value })} /></label><label className="wide-field">Image URL (optional)<input type="url" placeholder="https://…" value={newProduct.imageUrl} onChange={(event) => setNewProduct({ ...newProduct, imageUrl: event.target.value })} /></label><button type="submit">Save product</button></form>}
+      {editingProductId !== null && <form className="product-form product-edit-form" onSubmit={saveProduct}><strong className="wide-field">Edit product #{editingProductId}</strong><label>Product name<input required value={editingProduct.name} onChange={(event) => setEditingProduct({ ...editingProduct, name: event.target.value })} /></label><label>Category<input required value={editingProduct.category} onChange={(event) => setEditingProduct({ ...editingProduct, category: event.target.value })} /></label><label>Price (₹)<input required min="1" type="number" value={editingProduct.price} onChange={(event) => setEditingProduct({ ...editingProduct, price: event.target.value })} /></label><label>Stock<input required min="0" type="number" value={editingProduct.inventory} onChange={(event) => setEditingProduct({ ...editingProduct, inventory: event.target.value })} /></label><label className="wide-field">Description<input required value={editingProduct.description} onChange={(event) => setEditingProduct({ ...editingProduct, description: event.target.value })} /></label><label className="wide-field">Image URL<input type="url" value={editingProduct.imageUrl} onChange={(event) => setEditingProduct({ ...editingProduct, imageUrl: event.target.value })} /></label><button type="submit">Save changes</button><button type="button" className="secondary-action" onClick={() => setEditingProductId(null)}>Cancel</button></form>}
+      {error && <div className="admin-error" role="alert">{error}</div>}
+      {viewLoading ? <div className="view-loading">Loading catalogue…</div> : catalogueProducts.length === 0 ? <div className="empty-state"><strong>Your catalogue is empty</strong><p>Add your first product to start selling through the AI assistant.</p><button type="button" onClick={() => setShowProductForm(true)}>Add your first product</button></div> : filteredProducts.length === 0 ? <div className="empty-state"><strong>No products match this filter</strong><p>Try another search or stock filter.</p></div> : <div className="catalogue-grid">{filteredProducts.map((product) => <article className={`catalogue-card ${product.active === false ? "catalogue-card-inactive" : ""}`} key={product.id}><div className={`catalogue-swatch ${product.accent}`}>{product.imageUrl ? <img src={product.imageUrl} alt={product.name} loading="lazy" /> : null}<span>{product.category}</span><b>#{product.id}</b></div><div className="catalogue-copy"><div><h3>{product.name}</h3><strong>{formatPrice(product.price)}</strong></div><p>{product.description}</p><div className="catalogue-meta"><span>★ {product.rating}</span><span className={product.inventory < 10 ? "low-stock" : ""}>{product.inventory} units</span><span>{product.active === false ? "Archived" : "Live"}</span></div><div className="stock-control"><button type="button" onClick={() => adjustStock(product.id, -1)} disabled={product.inventory === 0 || product.active === false}>−</button><strong>{product.inventory}</strong><button type="button" onClick={() => adjustStock(product.id, 1)} disabled={product.active === false}>+</button><span>Adjust stock</span><button type="button" className="catalogue-edit-button" onClick={() => startEditingProduct(product)}>Edit</button><button type="button" className="catalogue-edit-button" onClick={() => toggleProduct(product)}>{product.active === false ? "Restore" : "Archive"}</button></div></div></article>)}</div>}
+    </section>;
   }
 
   function renderOrders() {
-    return <section className="admin-view"><div className="view-toolbar"><div><h2>Checkout orders</h2><p>Simulation and Razorpay test checkouts appear in one operational queue.</p></div><button className="secondary-action" type="button" onClick={loadOrders}>Refresh</button></div>{error && <div className="admin-error" role="alert">{error}</div>}{viewLoading ? <div className="view-loading">Loading orders…</div> : orders.length === 0 ? <div className="empty-state"><strong>No orders yet</strong><p>Create a checkout from the Sales agent, then return here.</p><button type="button" onClick={() => setTab("sales")}>Open sales agent</button></div> : <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Order</th><th>Product</th><th>Amount</th><th>Provider</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>{orders.map((order) => <tr key={order.checkoutId}><td><strong>{order.checkoutId.slice(0, 8)}</strong><span>{order.sessionId.slice(0, 8)}</span></td><td>{order.productName}</td><td>{formatPrice(order.amountPaise / 100)}</td><td><span className="provider-pill">{order.provider}</span></td><td><span className={`status-pill ${order.status}`}>{ORDER_STATUS_LABELS[order.status] ?? order.status}</span></td><td>{shortDate(order.createdAt)}</td><td><div className="row-actions">{orderActions(order.status).map((action) => <button type="button" key={action.label} onClick={() => changeOrderStatus(order.checkoutId, action.next)}>{action.label}</button>)}</div></td></tr>)}</tbody></table></div>}</section>;
+    const filteredOrders = orders.filter((order) => (orderStatusFilter === "all" || order.status === orderStatusFilter) && `${order.checkoutId} ${order.productName} ${order.sessionId}`.toLowerCase().includes(orderQuery.trim().toLowerCase()));
+    return <section className="admin-view"><div className="view-toolbar"><div><h2>Checkout orders</h2><p>Move each order through fulfilment with a clear operational history.</p></div><button className="secondary-action" type="button" onClick={loadOrders}>Refresh</button></div><div className="catalogue-toolbar"><input aria-label="Search orders" placeholder="Search order or product…" value={orderQuery} onChange={(event) => setOrderQuery(event.target.value)} /><select aria-label="Filter orders by status" value={orderStatusFilter} onChange={(event) => setOrderStatusFilter(event.target.value)}><option value="all">All statuses</option>{Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>{error && <div className="admin-error" role="alert">{error}</div>}{viewLoading ? <div className="view-loading">Loading orders…</div> : orders.length === 0 ? <div className="empty-state"><strong>No orders yet</strong><p>Create a checkout from the Sales agent, then return here.</p><button type="button" onClick={() => setTab("sales")}>Open sales agent</button></div> : filteredOrders.length === 0 ? <div className="empty-state"><strong>No orders match this filter</strong><p>Try another status or search term.</p></div> : <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Order</th><th>Product</th><th>Amount</th><th>Provider</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>{filteredOrders.map((order) => <tr key={order.checkoutId}><td><strong>{order.checkoutId.slice(0, 8)}</strong><span>{order.sessionId.slice(0, 8)}</span></td><td>{order.productName}</td><td>{formatPrice(order.amountPaise / 100)}</td><td><span className="provider-pill">{order.provider}</span></td><td><span className={`status-pill ${order.status}`}>{ORDER_STATUS_LABELS[order.status] ?? order.status}</span></td><td>{shortDate(order.createdAt)}</td><td><div className="row-actions">{orderActions(order.status).map((action) => <button type="button" key={action.label} onClick={() => changeOrderStatus(order.checkoutId, action.next)}>{action.label}</button>)}</div></td></tr>)}</tbody></table></div>}</section>;
   }
 
   function renderInsights() {
     const metrics = insights?.metrics;
-    return <section className="admin-view"><div className="view-toolbar"><div><h2>Merchant insights</h2><p>Live operational metrics calculated from catalogue, audit and checkout data.</p></div><button className="secondary-action" type="button" onClick={loadInsights}>Refresh</button></div>{error && <div className="admin-error" role="alert">{error}</div>}{viewLoading || !metrics ? <div className="view-loading">Calculating insights…</div> : <><div className="metric-grid"><article><span>Live products</span><strong>{metrics.products}</strong><small>available to the agent</small></article><article><span>Inventory units</span><strong>{metrics.inventoryUnits}</strong><small>across all products</small></article><article><span>Low-stock items</span><strong>{metrics.lowStock}</strong><small>below 10 units</small></article><article><span>Checkouts</span><strong>{metrics.orders}</strong><small>test and simulated</small></article><article><span>Potential revenue</span><strong>{formatPrice(metrics.potentialRevenue)}</strong><small>excluding cancelled</small></article><article><span>AI sessions</span><strong>{metrics.aiSessions}</strong><small>audited conversations</small></article></div><div className="insight-panels"><article><div className="section-title"><h3>Inventory attention</h3><span>{insights.lowStock.length} items</span></div>{insights.lowStock.length ? insights.lowStock.map((product) => <div className="inventory-row" key={product.id}><div><strong>{product.name}</strong><span>{product.category}</span></div><b>{product.inventory} left</b></div>) : <p className="all-clear">All products have healthy stock.</p>}</article><article><div className="section-title"><h3>Recent checkout activity</h3><span>{insights.recentOrders.length} events</span></div>{insights.recentOrders.length ? insights.recentOrders.map((order) => <div className="inventory-row" key={order.checkoutId}><div><strong>{formatPrice(order.amountPaise / 100)}</strong><span>{order.provider}</span></div><b>{order.status}</b></div>) : <p className="all-clear">Checkout activity will appear here.</p>}</article></div></>}</section>;
+    return <section className="admin-view"><div className="view-toolbar"><div><h2>Merchant insights</h2><p>Live operational metrics calculated from catalogue, audit and checkout data.</p></div><button className="secondary-action" type="button" onClick={loadInsights}>Refresh</button></div>{error && <div className="admin-error" role="alert">{error}</div>}{viewLoading || !metrics ? <div className="view-loading">Calculating insights…</div> : <><div className="metric-grid"><article><span>Live products</span><strong>{metrics.products}</strong><small>available to the agent</small></article><article><span>Inventory units</span><strong>{metrics.inventoryUnits}</strong><small>across all products</small></article><article><span>Low-stock items</span><strong>{metrics.lowStock}</strong><small>below 10 units</small></article>    <article><span>Checkouts</span><strong>{metrics.distinctOrders}</strong><small>{metrics.paidOrders} paid or fulfilled</small></article><article><span>Potential revenue</span><strong>{formatPrice(metrics.potentialRevenue)}</strong><small>{metrics.cancelledOrders} cancelled</small></article><article><span>AI sessions</span><strong>{metrics.aiSessions}</strong><small>audited conversations</small></article><article><span>Conversion</span><strong>{metrics.checkoutConversionRate === null ? "—" : `${metrics.checkoutConversionRate}%`}</strong><small>sessions to checkout</small></article><article><span>Demand sessions</span><strong>{metrics.demandSessions}</strong><small>shopping requests analysed</small></article></div><div className="insight-panels"><article><div className="section-title"><h3>Inventory attention</h3><span>{insights.lowStock.length} items</span></div>{insights.lowStock.length ? insights.lowStock.map((product) => <div className="inventory-row" key={product.id}><div><strong>{product.name}</strong><span>{product.category}</span></div><b>{product.inventory} left</b></div>) : <p className="all-clear">All products have healthy stock.</p>}</article><article><div className="section-title"><h3>Demand gaps</h3><span>{metrics.demandGaps.length} categories</span></div>{metrics.demandGaps.length ? metrics.demandGaps.map((gap) => <div className="inventory-row" key={gap.category}><div><strong>{gap.category}</strong><span>{gap.requests} requests</span></div><b>{gap.misses} unmatched</b></div>) : <p className="all-clear">No unmatched demand detected yet.</p>}</article><article><div className="section-title"><h3>Recent checkout activity</h3><span>{insights.recentOrders.length} events</span></div>{insights.recentOrders.length ? insights.recentOrders.map((order) => <div className="inventory-row" key={order.checkoutId}><div><strong>{formatPrice(order.amountPaise / 100)}</strong><span>{order.provider}</span></div><b>{order.status}</b></div>) : <p className="all-clear">Checkout activity will appear here.</p>}</article></div></>}</section>;
   }
 
   function renderAudit() {
     return <section className="admin-view"><div className="view-toolbar"><div><h2>Decision audit trail</h2><p>Evidence for intent extraction, catalogue ranking, confirmation and checkout actions.</p></div><button className="secondary-action" type="button" onClick={loadAudit}>Refresh</button></div>{error && <div className="admin-error" role="alert">{error}</div>}{viewLoading ? <div className="view-loading">Loading audit events…</div> : auditRows.length === 0 ? <div className="empty-state"><strong>No persisted events yet</strong><p>Use the Sales agent to create auditable activity.</p><button type="button" onClick={() => setTab("sales")}>Start a session</button></div> : <div className="audit-timeline">{auditRows.map((row) => <article key={row.eventId}><span className="timeline-dot" /><div className="audit-card"><div><strong>{labelEvent(row.eventType)}</strong><span className="engine-pill">{row.engine}</span></div><p>{row.detail}</p><footer><span>Session {row.sessionId.slice(0, 8)}</span><time>{shortDate(row.createdAt)}</time></footer></div></article>)}</div>}</section>;
-  }
-
-  function renderStaff() {
-    return <section className="admin-view"><div className="view-toolbar"><div><h2>Staff and roles</h2><p>Invited users receive access only after signing in with the matching verified email.</p></div></div><form className="staff-form" onSubmit={inviteStaffMember}><label>Staff email<input required type="email" value={staffInvite.email} onChange={(event) => setStaffInvite({ ...staffInvite, email: event.target.value })} placeholder="employee@example.com" /></label><label>Role<select value={staffInvite.role} onChange={(event) => setStaffInvite({ ...staffInvite, role: event.target.value as StaffRow["role"] })}><option value="sales_agent">Sales agent</option><option value="manager">Manager</option><option value="admin">Merchant admin</option></select></label><button className="primary-action" type="submit">Invite staff</button></form>{error && <div className="admin-error" role="alert">{error}</div>}{viewLoading ? <div className="view-loading">Loading staff…</div> : <div className="staff-grid">{staff.map((member) => <article key={member.id}><div className="staff-avatar">{member.email.slice(0, 2).toUpperCase()}</div><div><strong>{member.email}</strong><span>{member.role.replace("_", " ")} · {member.status}</span></div>{member.role === "owner" ? <time>Protected owner</time> : <div className="staff-actions"><time>{shortDate(member.createdAt)}</time><button type="button" onClick={() => updateStaffMember(member, member.status === "suspended" ? "active" : "suspended")}>{member.status === "suspended" ? "Activate" : "Suspend"}</button></div>}</article>)}</div>}</section>;
   }
 
   return (
@@ -447,13 +500,12 @@ export function LocalShopWorkspace() {
           </div>
           <div className="status-cluster">
             <a className="workspace-link" href={`/store/${status?.actor?.merchantSlug ?? "nova-store"}`}>Customer store</a>
-            {status?.actor?.platformRole === "platform_admin" ? <a className="workspace-link" href="/admin">Platform admin</a> : null}
             <span className="mode-pill"><i /> {status?.integrations.razorpay ? "Razorpay connected" : "Safe simulation mode"}</span>
             <button className="workspace-link" type="button" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }).catch(() => null); window.location.href = "/"; }}>Sign out</button>
-            <button className="settings-button" type="button" aria-label="Settings" onClick={() => setShowSettings(true)}>⚙</button>
+            <button className="settings-button" type="button" aria-label="Settings" onClick={openSettings}>⚙</button>
           </div>
         </header>
-        {tab === "sales" ? renderSales() : tab === "catalogue" ? renderCatalogue() : tab === "orders" ? renderOrders() : tab === "insights" ? renderInsights() : tab === "staff" ? renderStaff() : renderAudit()}
+        {tab === "sales" ? renderSales() : tab === "catalogue" ? renderCatalogue() : tab === "orders" ? renderOrders() : tab === "insights" ? renderInsights() : renderAudit()}
         <footer className="audit-strip">
           <div><span className="pulse" /><strong>{notice}</strong></div>
           <div className="audit-events">
@@ -462,7 +514,7 @@ export function LocalShopWorkspace() {
           </div>
         </footer>
       </section>
-      {showSettings && <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowSettings(false)}><section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" onMouseDown={(event) => event.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">Runtime status</p><h2 id="settings-title">Account and integrations</h2></div><button type="button" aria-label="Close settings" onClick={() => setShowSettings(false)}>×</button></div>{status?.actor && <p className="identity-note"><strong>{status.actor.name}</strong><span>{status.actor.email} · {status.actor.role ?? status.actor.platformRole}</span></p>}<div className="integration-list"><article><span className={status?.integrations.gemini ? "connected" : "fallback"} /><div><strong>Gemini intent extraction</strong><p>{status?.integrations.gemini ? "API key configured" : "Using deterministic fallback"}</p></div></article><article><span className={status?.integrations.razorpay ? "connected" : "fallback"} /><div><strong>Razorpay checkout</strong><p>{status?.integrations.razorpay ? "Test credentials configured" : "Using checkout simulation"}</p></div></article><article><span className={status?.integrations.webhook ? "connected" : "fallback"} /><div><strong>Webhook verification</strong><p>{status?.integrations.webhook ? "Signing secret configured" : "Add a webhook secret when needed"}</p></div></article></div><p className="storage-note"><strong>Storage:</strong> {status?.storage ?? "Checking…"}</p><button className="primary-action" type="button" onClick={() => setShowSettings(false)}>Done</button></section></div>}
+      {showSettings && <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowSettings(false)}><section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" onMouseDown={(event) => event.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">Store profile</p><h2 id="settings-title">Account and integrations</h2></div><button type="button" aria-label="Close settings" onClick={() => setShowSettings(false)}>×</button></div>{status?.actor && <p className="identity-note"><strong>{status.actor.name}</strong><span>{status.actor.email} · {status.actor.role ?? status.actor.platformRole}</span></p>}<form className="settings-form" onSubmit={saveStoreSettings}><label>Store name<input required value={storeSettings.name} onChange={(event) => setStoreSettings({ ...storeSettings, name: event.target.value })} /></label><label>Tagline<input maxLength={160} value={storeSettings.tagline} onChange={(event) => setStoreSettings({ ...storeSettings, tagline: event.target.value })} /></label><label>Description<textarea maxLength={500} value={storeSettings.description} onChange={(event) => setStoreSettings({ ...storeSettings, description: event.target.value })} /></label><label>Logo URL (HTTPS)<input type="url" value={storeSettings.logoUrl} onChange={(event) => setStoreSettings({ ...storeSettings, logoUrl: event.target.value })} /></label><button className="primary-action" type="submit" disabled={settingsSaving}>{settingsSaving ? "Saving…" : "Save store profile"}</button></form><div className="integration-list"><article><span className={status?.integrations.gemini ? "connected" : "fallback"} /><div><strong>Gemini intent extraction</strong><p>{status?.integrations.gemini ? "API key configured" : "Using deterministic fallback"}</p></div></article><article><span className={status?.integrations.razorpay ? "connected" : "fallback"} /><div><strong>Razorpay checkout</strong><p>{status?.integrations.razorpay ? "Test credentials configured" : "Using checkout simulation"}</p></div></article></div><p className="storage-note"><strong>Storage:</strong> {status?.storage ?? "Checking…"}</p></section></div>}
     </main>
   );
 }

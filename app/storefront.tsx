@@ -49,13 +49,21 @@ export function Storefront({ slug }: { slug: string }) {
   const [checkout, setCheckout] = useState<RazorpayCheckout | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const examplePrompts = [
+    "Wireless headphones under ₹2,000 for online classes",
+    "A useful tech gift under ₹1,500",
+    "Something compact for travel and daily use",
+  ];
 
   const [customer, setCustomer] = useState<CustomerIdentity | null>(null);
   // auth mode: "login" | "register"
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authMethod, setAuthMethod] = useState<"password" | "otp">("password");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [authName, setAuthName] = useState("");
+  const [authOtp, setAuthOtp] = useState("");
+  const [authOtpMessage, setAuthOtpMessage] = useState("");
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
@@ -86,10 +94,16 @@ export function Storefront({ slug }: { slug: string }) {
     setAuthLoading(true);
     setAuthError("");
     try {
-      const url = authMode === "register" ? "/api/customer/auth/register" : "/api/customer/auth/login";
+      const url = authMode === "register"
+        ? "/api/customer/auth/register"
+        : authMethod === "otp"
+          ? "/api/customer/auth/verify"
+          : "/api/customer/auth/login";
       const body = authMode === "register"
         ? { email: authEmail, password: authPassword, name: authName }
-        : { email: authEmail, password: authPassword };
+        : authMethod === "otp"
+          ? { email: authEmail, code: authOtp }
+          : { email: authEmail, password: authPassword };
       const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await r.json() as { customer?: CustomerIdentity; error?: string };
       if (!r.ok || !data.customer) throw new Error(data.error ?? "Authentication failed");
@@ -97,9 +111,33 @@ export function Storefront({ slug }: { slug: string }) {
       setAuthEmail("");
       setAuthPassword("");
       setAuthName("");
+      setAuthOtp("");
+      setAuthOtpMessage("");
       loadOrders();
     } catch (reason) {
       setAuthError(reason instanceof Error ? reason.message : "Authentication failed");
+    } finally {
+      setAuthLoading(false);
+    }
+
+  }
+
+  async function requestCustomerOtp() {
+    setAuthLoading(true);
+    setAuthError("");
+    setAuthOtpMessage("");
+    try {
+      const r = await fetch("/api/customer/auth/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: authEmail }),
+      });
+      const data = await r.json() as { message?: string; devCode?: string | null; error?: string };
+      if (!r.ok) throw new Error(data.error ?? "Could not send sign-in code");
+      setAuthOtpMessage(data.devCode ? `${data.message} Demo code: ${data.devCode}` : data.message ?? "Check your email for a code.");
+      setAuthMethod("otp");
+    } catch (reason) {
+      setAuthError(reason instanceof Error ? reason.message : "Could not send sign-in code");
     } finally {
       setAuthLoading(false);
     }
@@ -264,6 +302,10 @@ export function Storefront({ slug }: { slug: string }) {
               <textarea required minLength={5} maxLength={500} placeholder="e.g. 2000 ke andar wireless headphones chahiye online class ke liye" value={query} onChange={(e) => setQuery(e.target.value)} />
               <button disabled={loading} type="submit">{loading ? "Searching…" : "Get recommendations"}</button>
             </form>
+            <div className="store-prompt-chips" aria-label="Example requests">
+              <span>Try an example:</span>
+              {examplePrompts.map((prompt) => <button key={prompt} type="button" onClick={() => setQuery(prompt)}>{prompt}</button>)}
+            </div>
             {intent && (
               <div className="store-intent">
                 <strong>{engine === "gemini" ? "Gemini intent" : "Safe fallback"}{intent.language && intent.language !== "en" && <span className="store-language-badge">{intent.language === "hi" ? "Hindi" : "Hinglish"}</span>}</strong>
@@ -284,6 +326,13 @@ export function Storefront({ slug }: { slug: string }) {
         </section>
 
         <section className="store-products" id="products">
+          {loading && <div className="store-discovery-loading" aria-live="polite"><strong>Understanding your request…</strong><span>Checking budget, use case, and live inventory.</span></div>}
+          {!loading && results.length === 0 && intent && (
+            <div className="store-no-match">
+              <strong>No exact match yet</strong>
+              <p>Try a broader category, a higher budget, or remove one preference. You can also browse the live catalogue below.</p>
+            </div>
+          )}
           {results.length > 0 && (
             <>
               <div className="store-section-heading">
@@ -441,8 +490,8 @@ export function Storefront({ slug }: { slug: string }) {
         {!customer ? (
           <div className="store-auth-card">
             <div className="store-auth-tabs">
-              <button type="button" className={authMode === "login" ? "active" : ""} onClick={() => { setAuthMode("login"); setAuthError(""); }}>Sign in</button>
-              <button type="button" className={authMode === "register" ? "active" : ""} onClick={() => { setAuthMode("register"); setAuthError(""); }}>Create account</button>
+              <button type="button" className={authMode === "login" ? "active" : ""} onClick={() => { setAuthMode("login"); setAuthMethod("password"); setAuthError(""); }}>Sign in</button>
+              <button type="button" className={authMode === "register" ? "active" : ""} onClick={() => { setAuthMode("register"); setAuthMethod("password"); setAuthError(""); }}>Create account</button>
             </div>
             <form onSubmit={submitAuth}>
               {authMode === "register" && (
@@ -453,10 +502,21 @@ export function Storefront({ slug }: { slug: string }) {
               <label>Email address
                 <input required type="email" placeholder="you@example.com" value={authEmail} onChange={(e) => setAuthEmail(e.target.value)} />
               </label>
-              <label>Password
-                <input required type="password" placeholder="Min 8 characters" minLength={8} value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} />
-              </label>
-              <button disabled={authLoading} type="submit">{authLoading ? "Please wait…" : authMode === "login" ? "Sign in" : "Create account"}</button>
+              {authMode === "login" && authMethod === "otp" ? (
+                <>
+                  <label>6-digit code
+                    <input required inputMode="numeric" pattern="\d{6}" maxLength={6} value={authOtp} onChange={(e) => setAuthOtp(e.target.value)} />
+                  </label>
+                  {authOtpMessage && <p className="landing-reset-message">{authOtpMessage}</p>}
+                </>
+              ) : (
+                <label>Password
+                  <input required type="password" placeholder="Min 8 characters" minLength={8} value={authPassword} onChange={(e) => setAuthPassword(e.target.value)} />
+                </label>
+              )}
+              <button disabled={authLoading} type="submit">{authLoading ? "Please wait…" : authMode === "login" ? (authMethod === "otp" ? "Verify and sign in" : "Sign in") : "Create account"}</button>
+              {authMode === "login" && authMethod === "password" && <button type="button" className="store-auth-secondary" onClick={requestCustomerOtp}>Email me a one-time code</button>}
+              {authMode === "login" && authMethod === "otp" && <button type="button" className="store-auth-secondary" onClick={() => { setAuthMethod("password"); setAuthOtpMessage(""); setAuthError(""); }}>Use password instead</button>}
             </form>
             {authError && <div className="store-error">{authError}</div>}
           </div>
@@ -527,7 +587,7 @@ export function Storefront({ slug }: { slug: string }) {
       <header className="storefront-header">
         <a className="store-logo" href={`/store/${slug}`}><span>L</span><strong>{storeName}</strong></a>
         <nav>
-          <a href="/?choose=1">Home</a>
+          <a href="/">Home</a>
           <button type="button" className={`store-nav-button ${view === "shop" ? "store-nav-active" : ""}`} onClick={() => setView("shop")}>Shop</button>
           <button type="button" className={`store-nav-button ${view === "cart" ? "store-nav-active" : ""}`} onClick={() => setView("cart")}>
             Cart {cartCount > 0 && <span className="store-cart-badge">{cartCount}</span>}
