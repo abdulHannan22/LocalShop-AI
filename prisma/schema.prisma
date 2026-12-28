@@ -158,3 +158,15 @@ model MerchantPasswordReset {
   @@index([email], map: "merchant_password_reset_email_idx")
   @@map("merchant_password_resets")
 }
+
+model RetailEntry {
+  merchantId String @map("merchant_id")
+  key String
+  kind String
+  payload String
+  author String
+  createdAt DateTime @default(now()) @map("created_at")
+  @@id([merchantId,key])
+  @@index([merchantId,createdAt])
+  @@map("retail_entries")
+}

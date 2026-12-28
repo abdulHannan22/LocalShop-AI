@@ -1,4 +1,5 @@
 "use client";
+import Pilot from "./pilot";
 
 import { FormEvent, useEffect, useState } from "react";
 import { type CatalogProduct, type RankedProduct, type ShoppingIntent } from "../lib/catalog";
@@ -505,7 +506,7 @@ export function LocalShopWorkspace() {
             <button className="settings-button" type="button" aria-label="Settings" onClick={openSettings}>⚙</button>
           </div>
         </header>
-        {tab === "sales" ? renderSales() : tab === "catalogue" ? renderCatalogue() : tab === "orders" ? renderOrders() : tab === "insights" ? renderInsights() : renderAudit()}
+        {tab === "sales" ? renderSales() : tab === "catalogue" ? renderCatalogue() : tab === "orders" ? renderOrders() : tab === "insights" ? <><Pilot />{renderInsights()}</> : renderAudit()}
         <footer className="audit-strip">
           <div><span className="pulse" /><strong>{notice}</strong></div>
           <div className="audit-events">
@@ -518,3 +519,4 @@ export function LocalShopWorkspace() {
     </main>
   );
 }
+

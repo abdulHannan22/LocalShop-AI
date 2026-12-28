@@ -1,4 +1,5 @@
 "use client";
+import MediaQuery from "./media-query";
 
 import { FormEvent, useEffect, useState } from "react";
 import type { CatalogProduct, RankedProduct, ShoppingIntent } from "../lib/catalog";
@@ -303,6 +304,7 @@ export function Storefront({ slug }: { slug: string }) {
             <h1>Tell us what you need. We will find the right product.</h1>
             <p>Describe your budget, use case and preferences — in English, Hindi, or Hinglish. Recommendations come only from {storeName}'s verified catalogue.</p>
             <form onSubmit={recommend}>
+              <MediaQuery onResult={setQuery} />
               <textarea required minLength={5} maxLength={500} placeholder="e.g. 2000 ke andar wireless headphones chahiye online class ke liye" value={query} onChange={(e) => setQuery(e.target.value)} />
               <button disabled={loading} type="submit">{loading ? "Searching…" : "Get recommendations"}</button>
             </form>
