@@ -3,7 +3,8 @@ import { prisma } from "../../../lib/prisma";
 import {
   entry,
   report,
-  route,
+  planReports,
+  keywordSources,
   rule,
   trigger,
   check,
@@ -234,51 +235,74 @@ export async function POST(req: Request) {
     }
     if (op === "ask") {
       check(q.length > 0);
-      let tool = route(q),
-        engine = "rules";
-      try {
-        const result = await infer({ op: "route", q });
-        if (
-          typeof result.tool === "string" &&
-          Object.prototype.hasOwnProperty.call(tools, result.tool)
-        ) {
-          tool = result.tool;
-          engine = "ollama";
-        }
-      } catch {
-        /* Offline routing */
-      }
-      if (tool === "documents" && documents.length) {
-        const docs = documents.slice(-100);
-        const texts = docs.map((d) =>
-          [d.party, d.number, d.text.slice(0, 1800)].join(" "),
-        );
-        const { indices, model } = await infer({
-          op: "search",
-          q,
-          texts,
-        }).catch(() => ({
-          indices: texts
-            .map((t, i) => ({
-              i,
-              n: q
-                .toLowerCase()
-                .split(/\s+/)
-                .filter((w) => t.toLowerCase().includes(w)).length,
-            }))
-            .sort((a, b) => b.n - a.n)
-            .slice(0, 5)
-            .map((x) => x.i),
-          model: "keywords",
-        }));
+      const started = Date.now();
+      const proposal = await infer({ op: "plan", q }).catch(() => null);
+      const plan = planReports(q, proposal?.tools);
+      if (!plan.length)
         return json({
-          tool,
-          engine,
-          model,
-          sources: indices.map((i: number) => docs[i]),
+          message:
+            "Try sales, demand, inventory, payments or an invoice reference.",
         });
+      const results: Record<string, unknown> = {};
+      for (const name of plan) {
+        if (name !== "documents") {
+          results[name] = tools[name as keyof typeof tools];
+          continue;
+        }
+        const docs = documents.slice(-100);
+        const search = docs.length
+          ? await infer({
+              op: "retrieve",
+              q,
+              docs: docs.map(({ party, number, text }) => ({
+                party,
+                number,
+                text,
+              })),
+            }).catch(() => null)
+          : null;
+        const matches: { index: number; offset: number; excerpt: string }[] =
+          Array.isArray(search?.sources)
+            ? search.sources
+            : keywordSources(q, docs);
+        const sources = matches
+          .slice(0, 5)
+          .flatMap(({ index, offset, excerpt }) => {
+            const d = docs[index];
+            if (
+              !d ||
+              !Number.isInteger(offset) ||
+              offset < 0 ||
+              typeof excerpt !== "string" ||
+              !excerpt ||
+              d.text.slice(offset, offset + excerpt.length) !== excerpt
+            )
+              return [];
+            return [
+              {
+                supplier: d.party,
+                invoice: d.number,
+                date: d.date,
+                total: d.total,
+                offset,
+                excerpt,
+              },
+            ];
+          });
+        results.documents = {
+          method: search?.model ? "BM25 + " + search.model : "keywords",
+          passages: search?.chunks ?? docs.length,
+          sources: sources.length
+            ? sources
+            : "No match. Try the supplier or invoice number.",
+        };
       }
-      return json({ tool, engine, result: tools[tool as keyof typeof tools] });
+      return json({
+        planner: Array.isArray(proposal?.tools) ? "Ollama + rules" : "rules",
+        reports: plan.join(", "),
+        elapsedMs: Date.now() - started,
+        results,
+      });
     }
     check(op === "view");
     return json({ ...tools, rules, alerts });

@@ -87,3 +87,51 @@ test("invoice with unavailable product fails within transaction", async () => {
   assert.equal(res.status, 400);
   assert.deepEqual(filter, { id: 4, merchantId: "store1", active: true });
 });
+test("multi-report planning rejects write tools and inherited names", () => {
+  assert.deepEqual(core.planReports("sales and stock", ["save", "__proto__"]), [
+    "sales",
+    "stock",
+  ]);
+  assert.deepEqual(
+    core.planReports("baki payment", ["ledger", "demand", "ledger"]),
+    ["ledger", "demand"],
+  );
+  assert.deepEqual(core.planReports("weather", null), []);
+});
+test("combined reports and invoice citations stay scoped offline", async () => {
+  const empty = { findMany: async () => [] };
+  const text = "x".repeat(3100) + " teal rug";
+  const ask = client(owner, {
+    merchant,
+    product: empty,
+    checkoutEvent: empty,
+    shoppingSession: empty,
+    retailEntry: {
+      findMany: async ({ where }) => {
+        assert.equal(where.merchantId, "store1");
+        return [
+          {
+            kind: "invoice",
+            createdAt: new Date(),
+            payload: JSON.stringify({
+              party: "a",
+              number: "X",
+              total: 125,
+              text,
+            }),
+          },
+        ];
+      },
+    },
+  });
+  const response = await ask({
+    op: "ask",
+    q: "sales and invoice teal",
+    store: "other",
+  });
+  const { results } = await response.json();
+  assert.equal(results.sales.checkoutPaise, 0);
+  const [source] = results.documents.sources;
+  assert.equal(source.excerpt, text.slice(source.offset));
+  assert.match(source.excerpt, /teal/);
+});

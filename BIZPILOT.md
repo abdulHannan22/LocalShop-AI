@@ -35,7 +35,7 @@ Set PILOT_LOCAL=1 in the Node environment and restart. PILOT_MODEL and VISION_MO
 ## Walkthrough
 
 1. Create two products and search the storefront for an unavailable category. Inspect weak and missed searches over 30 days. Group similar queries uses the newest 200 and falls back from Nomic embeddings to character TF-IDF. Search interest is not lost revenue.
-2. Ask "stock kitna hai" or "show outstanding". The router chooses one fixed report. It cannot execute SQL or mutations. Unsupported questions may default to sales. Results show the engine. Search invoices with "supplier invoice" plus a name. Retrieval ranks up to 100 recent records using a text excerpt and returns up to five sources, without generated answers.
+2. Ask "Show sales, stock and missed demand" or "supplier invoice F-0007". BizPilot combines five allowlisted reports with fixed windows. Model output cannot select mutations or supply a store ID. Check the planner, report names and elapsed time (after database reads). Invoice results show up to five source excerpts with UTF-16 offsets verified against stored text. No AI-generated financial claims. See [retrieval benchmarks](BENCHMARK.md).
 3. Post a ₹1,000 credit sale, ₹300 cash and ₹200 online for the same customer. Closing should increase by ₹500. Party names are case-insensitive identifiers, so use distinct names. Manual entries are separate from online checkout totals. Since indicates a continuous positive balance, not individual invoice aging. Reminders are text only.
 4. Upload a trusted supplier PDF or photo or enter lines manually. Verify supplier, reference, product mapping and original total. Text covers up to eight PDF pages, OCR fallback reads the first scanned page only. Split multi-page scans first. Costs include tax and discounts. Confirmation posts a payable and increments stock together. Reusing the supplier and invoice number is rejected. Record payments separately. Extracted text is stored in Postgres. There is no reversal UI yet.
 5. Forecast uses one unit per paid/packed/shipped/delivered checkout, based on creation date. Test orders also count. For the first 100 active products it compares a random forest against a four-week mean on one held-out week, with a sparse-data fallback. Missing dates count as zero. Evaluate on longer real histories before purchasing. Purchase drafts use the last 30 days less stock and do not contact suppliers.
@@ -53,7 +53,8 @@ For local stdio MCP point your client at the virtual environment Python with the
 
 ```sh
 node --test tests/pilot*.mjs
-python -m unittest ai.test_service
+python -m unittest ai.test_service ai.test_retrieval
+python -m ai.benchmark
 npm run check
 npm test
 ```

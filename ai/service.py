@@ -90,6 +90,11 @@ def speech():
 @app.post('/run')
 def run(body: dict):
     op = body['op']
+    if op == 'plan':
+        return generate('Return JSON {"tools":[]} choosing all relevant reports from sales, stock, ledger, demand, documents. Use [] for unrelated questions. No writes.', body['q'])
+    if op == 'retrieve':
+        from ai.retrieval import retrieve
+        return retrieve(body['q'], body['docs'], vectors)
     if op == 'forecast':
         return [forecast(h) for h in body['series']]
     if op == 'route':

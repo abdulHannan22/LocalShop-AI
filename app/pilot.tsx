@@ -164,8 +164,9 @@ export default function Pilot() {
           />
           <button onClick={() => invoke("ask")}>Ask BizPilot</button>
           <p>
-            Choose sales, stock, outstanding, demand or invoice search. Reports
-            use fixed windows.
+            Ask for multiple reports, e.g. “Show sales, stock and missed
+            demand”. Search invoices by supplier or reference. Reports use fixed
+            windows.
           </p>
           <button onClick={() => invoke("cluster")}>
             Group similar queries
