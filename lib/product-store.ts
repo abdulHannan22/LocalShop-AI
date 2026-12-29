@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { catalog, demoStoreCatalogs, type CatalogProduct } from "./catalog";
+import { catalog, demoStoreCatalogs, getProductImage, type CatalogProduct } from "./catalog";
 import { DEMO_MERCHANT_ID, DEMO_MERCHANTS } from "./authz";
 
 type ProductInput = Omit<CatalogProduct, "id">;
@@ -24,7 +24,7 @@ function rowToProduct(row: {
   } catch {
     tags = [];
   }
-  return { id: row.id, name: row.name, category: row.category, price: row.price, rating: row.rating, inventory: row.inventory, description: row.description, tags, accent: row.accent, imageUrl: row.imageUrl, active: row.active };
+  return { id: row.id, name: row.name, category: row.category, price: row.price, rating: row.rating, inventory: row.inventory, description: row.description, tags, accent: row.accent, imageUrl: getProductImage({ name: row.name, category: row.category, tags, imageUrl: row.imageUrl }), active: row.active };
 }
 
 async function seedIfEmpty(merchantId: string) {

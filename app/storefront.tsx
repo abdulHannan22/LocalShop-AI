@@ -299,9 +299,9 @@ export function Storefront({ slug }: { slug: string }) {
   function renderShop() {
     return (
       <>
-        <section className="store-hero" id="assistant">
+        <section className="store-hero modern-store-hero" id="assistant">
           <div>
-            <p className="eyebrow">Conversational shopping</p>
+            <p className="modern-kicker"><span className="kicker-line" /> A thoughtful way to shop</p>
             <h1>Tell us what you need. We will find the right product.</h1>
             <p>Describe your budget, use case and preferences — in English, Hindi, or Hinglish. Recommendations come only from {storeName}&apos;s verified catalogue.</p>
             <form onSubmit={recommend}>
@@ -321,12 +321,13 @@ export function Storefront({ slug }: { slug: string }) {
             )}
             {error && <div className="store-error">{error}</div>}
           </div>
-          <aside>
-            <span>Why LocalShop AI?</span>
+          <aside className="store-values">
+            <div className="store-hero-art"><div className="store-hero-art-label">Selected from<br /><em>{storeName}</em></div></div>
+            <span>Why shop {storeName}?</span>
             <ul>
-              <li>Catalogue-grounded results</li>
+              <li>Curated local collection</li>
               <li>Live inventory validation</li>
-              <li>Explainable recommendations</li>
+              <li>Personalised recommendations</li>
               <li>Confirmation before payment</li>
             </ul>
           </aside>
@@ -376,7 +377,7 @@ export function Storefront({ slug }: { slug: string }) {
             </>
           )}
 
-          <div className="store-browse">
+          <div className="store-browse" id="browse">
             <div className="store-section-heading">
               <div>
                 <p className="eyebrow">Browse</p>
@@ -590,12 +591,13 @@ export function Storefront({ slug }: { slug: string }) {
   }
 
   return (
-    <main className="storefront-shell">
+    <main className="storefront-shell modern-storefront">
       <header className="storefront-header">
-        <a className="store-logo" href={`/store/${slug}`}><span>L</span><strong>{storeName}</strong></a>
+        <a className="store-logo modern-brand" href={`/store/${slug}`}><span className="brand-orb">L</span><strong>{storeName}<small>local store</small></strong></a>
         <nav>
-          <Link href="/">Home</Link>
+          <Link href="/">LocalShop home</Link>
           <button type="button" className={`store-nav-button ${view === "shop" ? "store-nav-active" : ""}`} onClick={() => setView("shop")}>Shop</button>
+          {view === "shop" && <a href="#browse">Browse collection</a>}
           <button type="button" className={`store-nav-button ${view === "cart" ? "store-nav-active" : ""}`} onClick={() => setView("cart")}>
             Cart {cartCount > 0 && <span className="store-cart-badge">{cartCount}</span>}
           </button>

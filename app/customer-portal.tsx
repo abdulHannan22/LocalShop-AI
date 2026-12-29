@@ -1,9 +1,17 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 
 type Store = { name: string; slug: string };
 type CustomerIdentity = { id: string; email: string; name: string | null };
+
+const customerStoreArt = [
+  ["/local/photo-1445205170230-053b83016050.jpg", "Fashion & lifestyle", "Bandra, Mumbai"],
+  ["/local/photo-1542838132-92c53300491e.jpg", "Fresh groceries", "Indiranagar, Bengaluru"],
+  ["/local/photo-1618221195710-dd6b41faaea6.jpg", "Home and living", "Hauz Khas, Delhi"],
+  ["/local/photo-1494438639946-1ebd1d20bf85.jpg", "Objects and gifts", "Koramangala, Bengaluru"],
+];
 
 export function CustomerPortal() {
   const [stores, setStores] = useState<Store[]>([]);
@@ -95,11 +103,46 @@ export function CustomerPortal() {
   }
 
   return (
-    <main className="landing-shell">
-      <div className="landing-card customer-portal-card">
-        <button type="button" className="landing-back" onClick={() => window.location.assign("/")}>← Back to home</button>
-        <h1>Customer portal</h1>
-        <p>Sign in to track orders, then choose a store to shop with natural language.</p>
+    <main className="modern-landing customer-page">
+      <header className="modern-nav">
+        <Link href="/" className="modern-brand" aria-label="LocalShop AI home"><span className="brand-orb">L</span><span>localshop<span className="brand-dot">.</span></span></Link>
+        <nav className="modern-nav-links" aria-label="Customer navigation"><a href="#stores">Discover stores</a><a href="#why-local">Why local?</a></nav>
+        <div className="modern-nav-actions"><span className="portal-badge">Customer space</span><Link href="/" className="modern-nav-cta">Back home <span>↗</span></Link></div>
+      </header>
+
+      <section className="portal-hero customer-portal-hero">
+        <div>
+          <p className="modern-kicker"><span className="kicker-line" /> Your local edit</p>
+          <h1>Good finds,<br /><em>closer to home.</em></h1>
+          <p>Discover independent stores, ask for exactly what you need, and find products with a little more story behind them.</p>
+          <div className="portal-hero-actions"><a href="#stores" className="modern-primary-cta">Browse local stores <span>→</span></a><span>✦ Curated for curious people</span></div>
+        </div>
+        <div className="portal-hero-collage"><div className="portal-collage-main"><img src="/local/photo-1555529669-e69e7aa0ba9a.jpg" alt="Curated local products" /><span>Find something<br /><em>worth finding.</em></span></div><div className="portal-collage-note">LOCAL<br /><b>first</b></div></div>
+      </section>
+
+      <section className="customer-directory modern-section" id="stores">
+        <div className="section-heading"><div><p className="modern-kicker">Places with personality</p><h2>Explore the <em>neighbourhood.</em></h2></div><span className="directory-count">{stores.length} stores to discover</span></div>
+        {!customer ? (
+          <div className="customer-auth-banner">
+            <div><span className="auth-banner-icon">✦</span><div><strong>Keep your finds in one place.</strong><p>Sign in to track orders, save favourites, and make checkout effortless.</p></div></div>
+            <button type="button" onClick={() => document.getElementById("customer-auth")?.scrollIntoView({ behavior: "smooth" })}>Sign in / create account <span>→</span></button>
+          </div>
+        ) : <div className="customer-auth-banner signed-in"><div><span className="auth-banner-icon">✓</span><div><strong>Welcome back, {customer.name || customer.email}.</strong><p>Your local discoveries are ready when you are.</p></div></div><button type="button" onClick={signOut}>Sign out</button></div>}
+        {storesLoading ? <p className="landing-loading">Loading local stores…</p> : stores.length === 0 ? <p className="landing-loading">No active stores yet.</p> : (
+          <div className="portal-store-grid">
+            {stores.map((store, index) => {
+              const art = customerStoreArt[index % customerStoreArt.length];
+              return <a className="portal-store-card" href={`/store/${store.slug}`} key={store.slug}><div className="portal-store-image"><img src={art[0]} alt={`${store.name} store`} /><span>0{index + 1}</span><b>↗</b></div><div className="portal-store-meta"><div><h3>{store.name}</h3><p>{art[1]}</p></div><small>⌖ {art[2]}</small></div></a>;
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="customer-auth-section modern-section" id="customer-auth">
+        <div className="customer-auth-copy"><p className="modern-kicker">A better way to browse</p><h2>Find it by<br /><em>feeling.</em></h2><p>Describe what you want in normal language. LocalShop helps you move from “maybe” to “this is the one” without the endless scroll.</p></div>
+        <div className="landing-card modern-auth-card">
+          <button type="button" className="landing-back" onClick={() => window.location.assign("/")}>← Back to home</button>
+          <h1>Customer space</h1><p>Sign in to track orders and save your local finds.</p>
 
         {!customer ? (
           <>
@@ -142,26 +185,9 @@ export function CustomerPortal() {
           </div>
         )}
 
-        <div className="landing-store-panel">
-          <h2>Available stores</h2>
-          {storesLoading ? (
-            <p className="landing-loading">Loading stores…</p>
-          ) : stores.length === 0 ? (
-            <p className="landing-loading">No active stores yet.</p>
-          ) : (
-            <ul className="landing-store-list">
-              {stores.map((store) => (
-                <li key={store.slug}>
-                  <a href={`/store/${store.slug}`}>
-                    <strong>{store.name}</strong>
-                    <span>Visit store →</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
       </div>
+      </section>
+      <footer className="modern-footer portal-footer"><div><Link href="/" className="modern-brand"><span className="brand-orb">L</span><span>localshop<span className="brand-dot">.</span></span></Link><p>Good finds. Great neighbours.</p></div><p className="footer-copy">Customer discovery space · © 2025 LocalShop AI</p></footer>
     </main>
   );
 }

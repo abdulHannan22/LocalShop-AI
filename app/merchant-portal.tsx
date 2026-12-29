@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 import { LocalShopWorkspace } from "./localshop-workspace";
 
 type Mode = "checking" | "merchant-login" | "merchant-signup" | "merchant-reset-request" | "merchant-reset-confirm" | "workspace";
@@ -127,8 +128,9 @@ export function MerchantPortal() {
 
   if (mode === "merchant-login") {
     return (
-      <main className="landing-shell">
-        <div className="landing-card">
+      <main className="landing-shell merchant-auth-shell">
+        <aside className="merchant-auth-intro"><Link href="/" className="modern-brand"><span className="brand-orb">L</span><span>localshop<span className="brand-dot">.</span></span></Link><p className="modern-kicker"><span className="kicker-line" /> Your business, elevated</p><h1>Make your<br /><em>local mark.</em></h1><p>Bring your store online, meet the right customers, and let your products speak for themselves.</p><div className="merchant-proof"><span>✦</span> Built for independent businesses</div></aside>
+        <div className="landing-card merchant-auth-card">
           <button type="button" className="landing-back" onClick={() => window.location.assign("/")}>← Back to home</button>
           <h1>Merchant sign in</h1>
           <form onSubmit={submitLogin}>
@@ -146,8 +148,9 @@ export function MerchantPortal() {
 
   if (mode === "merchant-reset-request") {
     return (
-      <main className="landing-shell">
-        <div className="landing-card">
+      <main className="landing-shell merchant-auth-shell">
+        <aside className="merchant-auth-intro"><Link href="/" className="modern-brand"><span className="brand-orb">L</span><span>localshop<span className="brand-dot">.</span></span></Link><p className="modern-kicker"><span className="kicker-line" /> Your business, elevated</p><h1>Back to<br /><em>business.</em></h1><p>Secure access to the tools that help your local store grow with confidence.</p></aside>
+        <div className="landing-card merchant-auth-card">
           <button type="button" className="landing-back" onClick={() => setMode("merchant-login")}>← Back to sign in</button>
           <h1>Reset your password</h1>
           <p>We&apos;ll send a 6-digit code to your email.</p>
@@ -163,8 +166,9 @@ export function MerchantPortal() {
 
   if (mode === "merchant-reset-confirm") {
     return (
-      <main className="landing-shell">
-        <div className="landing-card">
+      <main className="landing-shell merchant-auth-shell">
+        <aside className="merchant-auth-intro"><Link href="/" className="modern-brand"><span className="brand-orb">L</span><span>localshop<span className="brand-dot">.</span></span></Link><p className="modern-kicker"><span className="kicker-line" /> Almost there</p><h1>Keep your<br /><em>shop moving.</em></h1><p>One small step and you&apos;ll be back to managing your local business.</p></aside>
+        <div className="landing-card merchant-auth-card">
           <button type="button" className="landing-back" onClick={() => setMode("merchant-reset-request")}>← Back</button>
           <h1>Enter your code</h1>
           {resetMessage && <p className="landing-reset-message">{resetMessage}</p>}
@@ -180,8 +184,9 @@ export function MerchantPortal() {
   }
 
   return (
-    <main className="landing-shell">
-      <div className="landing-card">
+    <main className="landing-shell merchant-auth-shell">
+      <aside className="merchant-auth-intro merchant-signup-intro"><Link href="/" className="modern-brand"><span className="brand-orb">L</span><span>localshop<span className="brand-dot">.</span></span></Link><p className="modern-kicker"><span className="kicker-line" /> Your next chapter</p><h1>Put your<br /><em>store on the map.</em></h1><p>Join a growing community of independent businesses making local shopping more thoughtful.</p><div className="merchant-benefits"><span>01</span> Your own beautiful storefront<br /><span>02</span> AI-powered product discovery<br /><span>03</span> Orders, stock, and insights in one place</div></aside>
+      <div className="landing-card merchant-auth-card">
         <button type="button" className="landing-back" onClick={() => setMode("merchant-login")}>← Back</button>
         <h1>Open your store</h1>
         <form onSubmit={submitSignup}>

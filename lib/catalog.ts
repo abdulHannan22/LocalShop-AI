@@ -28,6 +28,42 @@ export type RankedProduct = CatalogProduct & {
 
 export type MatchQuality = "strong" | "weak" | "none";
 
+const productImages = [
+  ["headphone", "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=900&q=85"],
+  ["earbud", "https://images.unsplash.com/photo-1606220945770-b5b6c2c55bf1?auto=format&fit=crop&w=900&q=85"],
+  ["speaker", "https://images.unsplash.com/photo-1608043152269-423dbba4e7e1?auto=format&fit=crop&w=900&q=85"],
+  ["clothing", "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=85"],
+  ["shirt", "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=900&q=85"],
+  ["jacket", "https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=900&q=85"],
+  ["jewellery", "https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=900&q=85"],
+  ["earring", "https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?auto=format&fit=crop&w=900&q=85"],
+  ["watch", "https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=900&q=85"],
+  ["bag", "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=900&q=85"],
+  ["wallet", "https://images.unsplash.com/photo-1627123424574-724758594e93?auto=format&fit=crop&w=900&q=85"],
+  ["scarf", "https://images.unsplash.com/photo-1601924994987-69e26d50dc26?auto=format&fit=crop&w=900&q=85"],
+  ["belt", "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=900&q=85"],
+  ["eyewear", "https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=900&q=85"],
+  ["lamp", "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=900&q=85"],
+  ["keyboard", "https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=900&q=85"],
+  ["mouse", "https://images.unsplash.com/photo-1527814050087-3793815479db?auto=format&fit=crop&w=900&q=85"],
+  ["laptop", "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85"],
+  ["charger", "https://images.unsplash.com/photo-1625842268584-8f3296236761?auto=format&fit=crop&w=900&q=85"],
+  ["power", "https://images.unsplash.com/photo-1609592424807-b18cbf6e8f4e?auto=format&fit=crop&w=900&q=85"],
+  ["webcam", "https://images.unsplash.com/photo-1587825140708-dfaf72ae4b04?auto=format&fit=crop&w=900&q=85"],
+  ["organiser", "https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?auto=format&fit=crop&w=900&q=85"],
+  ["desk", "https://images.unsplash.com/photo-1497215728101-856f4ea42174?auto=format&fit=crop&w=900&q=85"],
+  ["travel", "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=900&q=85"],
+  ["shoe", "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=900&q=85"],
+] as const;
+
+const genericProductImage = "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=85";
+
+export function getProductImage(product: Pick<CatalogProduct, "name" | "category" | "tags" | "imageUrl">): string {
+  if (product.imageUrl) return product.imageUrl;
+  const searchText = `${product.name} ${product.category} ${product.tags.join(" ")}`.toLowerCase();
+  return productImages.find(([keyword]) => searchText.includes(keyword))?.[1] ?? genericProductImage;
+}
+
 export const catalog: CatalogProduct[] = [
   { id: 1, name: "NovaSound Flex", category: "Wireless headphones", price: 1799, rating: 4.7, inventory: 18, description: "Clear mic, 38-hour battery and a comfortable over-ear fit.", tags: ["headphones", "online classes", "wireless", "microphone", "study", "comfort"], accent: "lime" },
   { id: 2, name: "ClearCall Lite", category: "Wireless headset", price: 1299, rating: 4.5, inventory: 27, description: "Lightweight headset with a focused boom microphone.", tags: ["headphones", "online classes", "wireless", "microphone", "calls", "lightweight"], accent: "blue" },
@@ -59,7 +95,7 @@ const demoProduct = (
   description: string,
   tags: string[],
   accent: string,
-): CatalogProduct => ({ id, name, category, price, rating: 4.6, inventory: 18, description, tags, accent });
+): CatalogProduct => ({ id, name, category, price, rating: 4.6, inventory: 18, description, tags, accent, imageUrl: getProductImage({ name, category, tags }) });
 
 export const demoStoreCatalogs: Record<string, CatalogProduct[]> = {
   merchant_nova: [
