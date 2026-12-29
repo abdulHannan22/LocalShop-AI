@@ -5,7 +5,8 @@ const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 
 export default defineConfig({
   server: {
-    host: "0.0.0.0",
+    host: "127.0.0.1",
+    port: 3000,
     allowedHosts: ["terminal.local"],
     ...(isCodexSeatbeltSandbox
       ? { watch: { useFsEvents: false, usePolling: true } }

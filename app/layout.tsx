@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://localshop-ai.loyal-bell-2663.chatgpt.site"),
+  metadataBase: new URL(process.env.SITE_URL || (process.env.VERCEL_URL ? "https://" + process.env.VERCEL_URL : "http://localhost:3000")),
   title: "LocalShop AI",
   description:
     "An agentic commerce workspace that turns natural-language product questions into confirmation-gated checkouts.",

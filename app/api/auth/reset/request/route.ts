@@ -18,6 +18,9 @@ export async function POST(request: Request) {
   try {
     const result = await requestPasswordReset(email);
 
+    if (process.env.NODE_ENV === "production") {
+      return Response.json({ message: "If eligible, check your email for a code." }, { headers: { "Cache-Control": "no-store" } });
+    }
     return Response.json({
       message: result.devCode
         ? "If an account exists for that email, a reset code has been sent. (Local demo mode: shown directly below since no email provider is configured.)"

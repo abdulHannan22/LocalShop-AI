@@ -3,6 +3,7 @@ import { prisma } from "../../../lib/prisma";
 import {
   entry,
   report,
+  weeklyEstimate, groupTerms,
   planReports,
   keywordSources,
   rule,
@@ -59,7 +60,10 @@ export async function POST(req: Request) {
     )
       return json({ error: "Active store owner required" }, 403);
     const author = actor?.email || "scheduler";
-    if (op === "invoice") return json(await infer({ op, raw: b.raw }));
+    if (op === "invoice") {
+      if (process.env.PILOT_LOCAL !== "1") return json({error:"OCR is offline. Enter invoice details manually."}, 503);
+      return json(await infer({ op, raw: b.raw }));
+    }
     if (op === "save") {
       const e = entry(b);
       await prisma.$transaction(async (tx) => {
@@ -174,7 +178,7 @@ export async function POST(req: Request) {
       const predictions = await infer({
         op,
         series: rows.map((p) => p.history),
-      });
+      }).catch(() => rows.map((p) => weeklyEstimate(p.history)));
       return json(
         rows.map((p, i) => ({
           ...stock[i],
@@ -189,7 +193,7 @@ export async function POST(req: Request) {
         .map((s) => s.query)
         .filter((s) => s.trim());
       if (!texts.length) return json([]);
-      const { model, labels } = await infer({ op, texts });
+      const { model, labels } = await infer({ op, texts }).catch(() => groupTerms(texts));
       const groups = new Map<number, { example: string; count: number }>();
       texts.forEach((t, i) => {
         const g = groups.get(labels[i]) || { example: t, count: 0 };

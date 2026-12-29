@@ -92,9 +92,11 @@ npm run db:migrate
 npm run dev:portable
 ```
 
-Vercel deployments run `prisma migrate deploy` before the production build.
-The deployment must provide `DATABASE_URL` (and `DIRECT_DATABASE_URL` when
-required by the database provider) to the build environment.
+Vercel uses Next.js and `npm run build:hosted`. Builds regenerate Prisma without touching database data. Apply reviewed migrations separately using `npm run db:migrate` against the intended database. Run `npm run db:doctor` to check connectivity and schema access without printing credentials. Blank DIRECT_DATABASE_URL falls back to DATABASE_URL.
+
+Production needs a pooled DATABASE_URL and two distinct random values for MERCHANT_SESSION_SECRET and CUSTOMER_SESSION_SECRET. Keep development, preview and production separate. Set RESEND_API_KEY and TRANSACTIONAL_EMAIL_FROM to enable email codes. Keep PLATFORM_ADMIN_EMAILS empty unless the owner's identity is verified. Leave PILOT_LOCAL and public media flags off on Vercel. Forecasting uses rolling validation over three weekly estimators and grouping uses normalized terms without the Python service. See [BizPilot](BIZPILOT.md) for optional local models.
+
+Run `npm run test:retail` for focused checks. For real concurrency checks, run the production build locally with a disposable migrated PostgreSQL database and test-only secrets, then `npm run start:hosted -- -p 3287`. In another terminal set LOCALSHOP_TEST_DB=disposable and run `npm run test:integration`. This creates two stores and tests duplicate receipts and rollback. Never run it against your live database.
 
 Open the URL printed by Vite (normally `http://localhost:3000`).
 

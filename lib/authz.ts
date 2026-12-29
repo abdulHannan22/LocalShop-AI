@@ -43,23 +43,6 @@ async function sha256(value: string) {
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
 }
 
-async function identityFromRequest(request: Request) {
-  // Production identity: verified merchant session first, then hosted
-  // platform headers. There is deliberately no local dev-identity fallback —
-  // unauthenticated requests are rejected on protected routes.
-  const sessionIdentity = await resolveMerchantSessionIdentity(request);
-  if (sessionIdentity) return sessionIdentity;
-
-  const emailHeader = request.headers.get("oai-authenticated-user-email")?.trim().toLowerCase();
-  const encodedName = request.headers.get("oai-authenticated-user-full-name");
-  let name = emailHeader ?? "Local developer";
-  if (encodedName && request.headers.get("oai-authenticated-user-full-name-encoding") === "percent-encoded-utf-8") {
-    try { name = decodeURIComponent(encodedName); } catch { /* use email fallback */ }
-  }
-  if (emailHeader) return { email: emailHeader, name };
-  return null;
-}
-
 function configuredAdmin(email: string) {
   return (getRuntimeValue("PLATFORM_ADMIN_EMAILS") ?? "")
     .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)
@@ -80,7 +63,7 @@ export async function resolveMerchantBySlug(slug: string) {
 }
 
 export async function getActor(request: Request): Promise<Actor | null> {
-  const identity = await identityFromRequest(request);
+  const identity = await resolveMerchantSessionIdentity(request);
   if (!identity) return null;
   const userId = `usr_${await sha256(identity.email)}`;
 
@@ -89,23 +72,23 @@ export async function getActor(request: Request): Promise<Actor | null> {
 
   await prisma.user.upsert({
     where: { email: identity.email },
-    update: { name: identity.name, lastSeenAt: new Date(), ...(configuredAdmin(identity.email) ? { platformRole: "platform_admin" } : {}) },
+    update: { name: identity.name, lastSeenAt: new Date(), platformRole },
     create: { id: userId, email: identity.email, name: identity.name, platformRole },
   });
 
-  const membership = await prisma.membership.findFirst({ where: { email: identity.email } });
+  const membership = await prisma.membership.findFirst({ where: { email: identity.email, merchantId: identity.merchantId, status: "active" } });
   const user = await prisma.user.findUnique({ where: { email: identity.email } });
-  const merchant = membership ? await prisma.merchant.findUnique({ where: { id: membership.merchantId } }) : null;
+  const merchant = membership ? await prisma.merchant.findFirst({ where: { id: membership.merchantId, status: "active" } }) : null;
 
   return {
     userId,
     email: identity.email,
     name: identity.name,
     platformRole: user?.platformRole === "platform_admin" ? "platform_admin" : "user",
-    merchantId: membership?.merchantId ?? null,
+    merchantId: merchant?.id ?? null,
     merchantName: merchant?.name ?? null,
     merchantSlug: merchant?.slug ?? null,
-    role: (membership?.role as MerchantRole | undefined) ?? null,
+    role: merchant && membership?.role === "owner" ? "owner" : null,
   };
 }
 

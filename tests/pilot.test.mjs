@@ -86,3 +86,11 @@ test("offline intent fixtures", () => {
   ])
     assert.equal(route(q), t);
 });
+
+test("hosted fallback adapts to growing weekly demand", async () => {
+  const { weeklyEstimate, groupTerms } = await import("../lib/pilot.mjs");
+  const series = Array.from({ length: 56 }, (_,i)=> Math.floor(i/7)+1);
+  assert.deepEqual(weeklyEstimate(series),{model:"last week",week:56,validationMAE:7});
+  assert.equal(weeklyEstimate(Array(56).fill(0)).week,0);
+  assert.deepEqual(groupTerms(["Blue rug","rug BLUE","red rug"]).labels,[0,0,2]);
+});

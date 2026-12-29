@@ -21,6 +21,9 @@ export async function POST(request: Request) {
 
   const result = await requestCustomerOtp(email);
 
+  if (process.env.NODE_ENV === "production") {
+    return Response.json({ message: "If eligible, check your email for a code." }, { headers: { "Cache-Control": "no-store" } });
+  }
   return Response.json({
     message: result.sent
       ? "We sent a 6-digit code to your email."
