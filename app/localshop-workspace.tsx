@@ -248,17 +248,33 @@ export function LocalShopWorkspace() {
   }
 
   useEffect(() => {
-    api<IntegrationStatus>("/api/status").then(setStatus).catch(() => undefined);
-    loadCatalogue().catch(() => undefined);
+    let active = true;
+    api<IntegrationStatus>("/api/status")
+      .then((payload) => { if (active) setStatus(payload); })
+      .catch((requestError) => {
+        if (active) setError(requestError instanceof Error ? requestError.message : "Store status could not be loaded.");
+      });
+    api<{ products: CatalogProduct[] }>("/api/catalog")
+      .then((payload) => { if (active) setCatalogueProducts(payload.products); })
+      .catch((requestError) => {
+        if (active) setError(requestError instanceof Error ? requestError.message : "Catalogue could not be loaded.");
+      });
+    return () => { active = false; };
   }, []);
 
-  useEffect(() => {
-    if (tab === "sales") return;
+  function selectTab(nextTab: Tab) {
+    setTab(nextTab);
+    if (nextTab === "sales") {
+      setViewLoading(false);
+      return;
+    }
     setViewLoading(true);
     setError("");
-    const loader = tab === "catalogue" ? loadCatalogue : tab === "orders" ? loadOrders : tab === "insights" ? loadInsights : loadAudit;
-    loader().catch((requestError) => setError(requestError instanceof Error ? requestError.message : "Could not load this view.")).finally(() => setViewLoading(false));
-  }, [tab]);
+    const loader = nextTab === "catalogue" ? loadCatalogue : nextTab === "orders" ? loadOrders : nextTab === "insights" ? loadInsights : loadAudit;
+    void loader()
+      .catch((requestError) => setError(requestError instanceof Error ? requestError.message : "Could not load this view."))
+      .finally(() => setViewLoading(false));
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -451,7 +467,7 @@ export function LocalShopWorkspace() {
             <div className="empty-state">
               <strong>No products in your catalogue yet</strong>
               <p>Add products from the Catalogue tab so the AI agent can recommend them to shoppers.</p>
-              <button type="button" onClick={() => setTab("catalogue")}>Open catalogue</button>
+              <button type="button" onClick={() => selectTab("catalogue")}>Open catalogue</button>
             </div>
           ) : <div className="product-list">{results.map((product, index) => <article className={`product-card ${selectedId === product.id ? "selected" : ""}`} key={product.id}><div className={`product-visual ${product.accent}`}><span>{index === 0 ? "Best match" : `${product.score}% match`}</span><div className="headphone-shape" aria-hidden="true"><i /><b /></div></div><div className="product-copy"><div className="product-title-row"><div><p>{product.category}</p><h3>{product.name}</h3></div><strong>{formatPrice(product.price)}</strong></div><p className="product-description">{product.description}</p><div className="reason-tags">{product.reasons.slice(0, 2).map((reason) => <span key={reason}>{reason}</span>)}</div><div className="product-meta"><span>★ {product.rating}</span><span>{product.inventory} in stock</span></div><button type="button" onClick={() => selectProduct(product)}>{selectedId === product.id ? "Selected" : "Choose this product"}</button></div></article>)}</div>}
           <div className="checkout-card"><div><p>Selected order</p><strong>{selectedProduct ? selectedProduct.name : "Choose a product"}</strong>{selectedProduct && <span>{formatPrice(selectedProduct.price)} · Free delivery</span>}</div><button type="button" disabled={!selectedProduct || checkoutLoading} onClick={prepareCheckout}>{checkoutLoading ? "Preparing…" : checkout ? "Checkout ready ✓" : "Confirm & prepare checkout"}</button>{checkout && <div className="checkout-result"><p>{checkout.message}</p>{checkout.checkoutUrl && <a href={checkout.checkoutUrl} target="_blank" rel="noreferrer">Open Razorpay test checkout →</a>}</div>}</div>
@@ -478,7 +494,7 @@ export function LocalShopWorkspace() {
 
   function renderOrders() {
     const filteredOrders = orders.filter((order) => (orderStatusFilter === "all" || order.status === orderStatusFilter) && `${order.checkoutId} ${order.productName} ${order.sessionId}`.toLowerCase().includes(orderQuery.trim().toLowerCase()));
-    return <section className="admin-view"><div className="view-toolbar"><div><h2>Checkout orders</h2><p>Move each order through fulfilment with a clear operational history.</p></div><button className="secondary-action" type="button" onClick={loadOrders}>Refresh</button></div><div className="catalogue-toolbar"><input aria-label="Search orders" placeholder="Search order or product…" value={orderQuery} onChange={(event) => setOrderQuery(event.target.value)} /><select aria-label="Filter orders by status" value={orderStatusFilter} onChange={(event) => setOrderStatusFilter(event.target.value)}><option value="all">All statuses</option>{Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>{error && <div className="admin-error" role="alert">{error}</div>}{viewLoading ? <div className="view-loading">Loading orders…</div> : orders.length === 0 ? <div className="empty-state"><strong>No orders yet</strong><p>Create a checkout from the Sales agent, then return here.</p><button type="button" onClick={() => setTab("sales")}>Open sales agent</button></div> : filteredOrders.length === 0 ? <div className="empty-state"><strong>No orders match this filter</strong><p>Try another status or search term.</p></div> : <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Order</th><th>Product</th><th>Amount</th><th>Provider</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>{filteredOrders.map((order) => <tr key={order.checkoutId}><td><strong>{order.checkoutId.slice(0, 8)}</strong><span>{order.sessionId.slice(0, 8)}</span></td><td>{order.productName}</td><td>{formatPrice(order.amountPaise / 100)}</td><td><span className="provider-pill">{order.provider}</span></td><td><span className={`status-pill ${order.status}`}>{ORDER_STATUS_LABELS[order.status] ?? order.status}</span></td><td>{shortDate(order.createdAt)}</td><td><div className="row-actions">{orderActions(order.status).map((action) => <button type="button" key={action.label} onClick={() => changeOrderStatus(order.checkoutId, action.next)}>{action.label}</button>)}</div></td></tr>)}</tbody></table></div>}</section>;
+    return <section className="admin-view"><div className="view-toolbar"><div><h2>Checkout orders</h2><p>Move each order through fulfilment with a clear operational history.</p></div><button className="secondary-action" type="button" onClick={loadOrders}>Refresh</button></div><div className="catalogue-toolbar"><input aria-label="Search orders" placeholder="Search order or product…" value={orderQuery} onChange={(event) => setOrderQuery(event.target.value)} /><select aria-label="Filter orders by status" value={orderStatusFilter} onChange={(event) => setOrderStatusFilter(event.target.value)}><option value="all">All statuses</option>{Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>{error && <div className="admin-error" role="alert">{error}</div>}{viewLoading ? <div className="view-loading">Loading orders…</div> : orders.length === 0 ? <div className="empty-state"><strong>No orders yet</strong><p>Create a checkout from the Sales agent, then return here.</p><button type="button" onClick={() => selectTab("sales")}>Open sales agent</button></div> : filteredOrders.length === 0 ? <div className="empty-state"><strong>No orders match this filter</strong><p>Try another status or search term.</p></div> : <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Order</th><th>Product</th><th>Amount</th><th>Provider</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>{filteredOrders.map((order) => <tr key={order.checkoutId}><td><strong>{order.checkoutId.slice(0, 8)}</strong><span>{order.sessionId.slice(0, 8)}</span></td><td>{order.productName}</td><td>{formatPrice(order.amountPaise / 100)}</td><td><span className="provider-pill">{order.provider}</span></td><td><span className={`status-pill ${order.status}`}>{ORDER_STATUS_LABELS[order.status] ?? order.status}</span></td><td>{shortDate(order.createdAt)}</td><td><div className="row-actions">{orderActions(order.status).map((action) => <button type="button" key={action.label} onClick={() => changeOrderStatus(order.checkoutId, action.next)}>{action.label}</button>)}</div></td></tr>)}</tbody></table></div>}</section>;
   }
 
   function renderInsights() {
@@ -487,12 +503,12 @@ export function LocalShopWorkspace() {
   }
 
   function renderAudit() {
-    return <section className="admin-view"><div className="view-toolbar"><div><h2>Decision audit trail</h2><p>Evidence for intent extraction, catalogue ranking, confirmation and checkout actions.</p></div><button className="secondary-action" type="button" onClick={loadAudit}>Refresh</button></div>{error && <div className="admin-error" role="alert">{error}</div>}{viewLoading ? <div className="view-loading">Loading audit events…</div> : auditRows.length === 0 ? <div className="empty-state"><strong>No persisted events yet</strong><p>Use the Sales agent to create auditable activity.</p><button type="button" onClick={() => setTab("sales")}>Start a session</button></div> : <div className="audit-timeline">{auditRows.map((row) => <article key={row.eventId}><span className="timeline-dot" /><div className="audit-card"><div><strong>{labelEvent(row.eventType)}</strong><span className="engine-pill">{row.engine}</span></div><p>{row.detail}</p><footer><span>Session {row.sessionId.slice(0, 8)}</span><time>{shortDate(row.createdAt)}</time></footer></div></article>)}</div>}</section>;
+    return <section className="admin-view"><div className="view-toolbar"><div><h2>Decision audit trail</h2><p>Evidence for intent extraction, catalogue ranking, confirmation and checkout actions.</p></div><button className="secondary-action" type="button" onClick={loadAudit}>Refresh</button></div>{error && <div className="admin-error" role="alert">{error}</div>}{viewLoading ? <div className="view-loading">Loading audit events…</div> : auditRows.length === 0 ? <div className="empty-state"><strong>No persisted events yet</strong><p>Use the Sales agent to create auditable activity.</p><button type="button" onClick={() => selectTab("sales")}>Start a session</button></div> : <div className="audit-timeline">{auditRows.map((row) => <article key={row.eventId}><span className="timeline-dot" /><div className="audit-card"><div><strong>{labelEvent(row.eventType)}</strong><span className="engine-pill">{row.engine}</span></div><p>{row.detail}</p><footer><span>Session {row.sessionId.slice(0, 8)}</span><time>{shortDate(row.createdAt)}</time></footer></div></article>)}</div>}</section>;
   }
 
   return (
     <main className="app-shell">
-      <aside className="sidebar"><div className="brand-row"><div className="brand-mark" aria-hidden="true">L</div><div><p className="brand-name">LocalShop AI</p><p className="brand-caption">Merchant workspace</p></div></div><nav className="side-nav" aria-label="Primary navigation">{visibleNavItems.map((item) => <button className={`nav-item ${tab === item.id ? "active" : ""}`} type="button" key={item.id} onClick={() => setTab(item.id)}><span>{item.icon}</span>{item.label}</button>)}</nav><div className="merchant-card"><div className="merchant-avatar">{(status?.actor?.merchantName ?? "Nova Store").slice(0, 2).toUpperCase()}</div><div><p>{status?.actor?.merchantName ?? "Nova Store"}</p><span>{status?.actor?.role ?? "merchant"} · {catalogueProducts.length} products</span></div><button type="button" aria-label="Open settings" onClick={() => setShowSettings(true)}>•••</button></div></aside>
+      <aside className="sidebar"><div className="brand-row"><div className="brand-mark" aria-hidden="true">L</div><div><p className="brand-name">LocalShop AI</p><p className="brand-caption">Merchant workspace</p></div></div><nav className="side-nav" aria-label="Primary navigation">{visibleNavItems.map((item) => <button className={`nav-item ${tab === item.id ? "active" : ""}`} type="button" key={item.id} onClick={() => selectTab(item.id)}><span>{item.icon}</span>{item.label}</button>)}</nav><div className="merchant-card"><div className="merchant-avatar">{(status?.actor?.merchantName ?? "Nova Store").slice(0, 2).toUpperCase()}</div><div><p>{status?.actor?.merchantName ?? "Nova Store"}</p><span>{status?.actor?.role ?? "merchant"} · {catalogueProducts.length} products</span></div><button type="button" aria-label="Open settings" onClick={() => setShowSettings(true)}>•••</button></div></aside>
       <section className="workspace">
         <header className="topbar">
           <div>
@@ -511,7 +527,7 @@ export function LocalShopWorkspace() {
           <div><span className="pulse" /><strong>{notice}</strong></div>
           <div className="audit-events">
             {auditEvents.slice(-3).map((event, index) => <span key={`${event}-${index}`}>{labelEvent(event)}</span>)}
-            <button type="button" onClick={() => setTab("audit")}>Open audit trail →</button>
+            <button type="button" onClick={() => selectTab("audit")}>Open audit trail →</button>
           </div>
         </footer>
       </section>

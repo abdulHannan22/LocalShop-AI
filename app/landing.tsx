@@ -1,8 +1,10 @@
+import Link from "next/link";
+
 export function Landing() {
   return (
     <main className="site-landing">
       <header className="site-nav">
-        <a href="/" className="site-brand"><span>L</span><strong>LocalShop AI</strong></a>
+        <Link href="/" className="site-brand"><span>L</span><strong>LocalShop AI</strong></Link>
         <nav>
           <a href="#how-it-works">How it works</a>
           <a href="#customers">For customers</a>
@@ -107,7 +109,7 @@ export function Landing() {
         <div>
           <a href="/customer">Customer login / signup</a>
           <a href="/merchant">Merchant login / signup</a>
-          <a href="/store/nova-clothing">Demo storefront</a>
+          <Link href="/store/nova-clothing">Demo storefront</Link>
         </div>
       </footer>
     </main>

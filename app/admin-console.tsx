@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 
 type Merchant = {
   id: string;
@@ -22,17 +23,48 @@ export function AdminConsole() {
   const [metrics, setMetrics] = useState<PlatformMetrics | null>(null);
 
   async function load() {
-    setLoading(true);
-    const response = await fetch("/api/admin/merchants");
-    const data = await response.json() as { merchants?: Merchant[]; metrics?: PlatformMetrics; error?: string };
-    setLoading(false);
-    if (!response.ok) return setError(data.error ?? "Admin access failed");
-    setError("");
-    setMerchants(data.merchants ?? []);
-    setMetrics(data.metrics ?? null);
+    try {
+      const response = await fetch("/api/admin/merchants");
+      const data = await response.json() as { merchants?: Merchant[]; metrics?: PlatformMetrics; error?: string };
+      if (!response.ok) {
+        setError(data.error ?? "Admin access failed");
+        return;
+      }
+      setError("");
+      setMerchants(data.merchants ?? []);
+      setMetrics(data.metrics ?? null);
+    } catch {
+      setError("Admin access failed");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  useEffect(() => { load().catch(() => setError("Admin access failed")); }, []);
+  useEffect(() => {
+    let active = true;
+    void fetch("/api/admin/merchants")
+      .then(async (response) => ({
+        response,
+        data: await response.json() as { merchants?: Merchant[]; metrics?: PlatformMetrics; error?: string },
+      }))
+      .then(({ response, data }) => {
+        if (!active) return;
+        if (!response.ok) {
+          setError(data.error ?? "Admin access failed");
+          return;
+        }
+        setError("");
+        setMerchants(data.merchants ?? []);
+        setMetrics(data.metrics ?? null);
+      })
+      .catch(() => {
+        if (active) setError("Admin access failed");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -67,12 +99,12 @@ export function AdminConsole() {
   return (
     <main className="platform-shell">
       <aside>
-        <a href="/" className="store-logo"><span>L</span><strong>LocalShop AI</strong></a>
+      <Link href="/" className="store-logo"><span>L</span><strong>LocalShop AI</strong></Link>
         <p>Platform operations</p>
-        <nav><a className="active" href="/admin">Merchants</a><a href="/merchant">Merchant workspace</a><a href="/store/nova-clothing">Customer storefront</a></nav>
+      <nav><a className="active" href="/admin">Merchants</a><a href="/merchant">Merchant workspace</a><Link href="/store/nova-clothing">Customer storefront</Link></nav>
       </aside>
       <section>
-        <header><div><p className="eyebrow">Platform administration</p><h1>Merchant governance and system access</h1></div><button type="button" onClick={load}>Refresh</button></header>
+      <header><div><p className="eyebrow">Platform administration</p><h1>Merchant governance and system access</h1></div><button type="button" onClick={() => { setLoading(true); void load(); }}>Refresh</button></header>
         <div className="platform-metrics"><article><span>Merchants</span><strong>{merchants.length}</strong></article><article><span>Active</span><strong>{merchants.filter((item) => item.status === "active").length}</strong></article><article><span>Owners</span><strong>{merchants.reduce((sum, item) => sum + item.memberCount, 0)}</strong></article><article><span>Customers</span><strong>{metrics?.customers ?? "—"}</strong></article><article><span>Products</span><strong>{metrics?.products ?? "—"}</strong></article><article><span>Orders</span><strong>{metrics?.orders ?? "—"}</strong></article><article><span>AI sessions</span><strong>{metrics?.sessions ?? "—"}</strong></article></div>
         <form className="merchant-create-form" onSubmit={create}>
           <div><strong>Onboard a merchant</strong><span>Create an isolated store and invite its first owner.</span></div>

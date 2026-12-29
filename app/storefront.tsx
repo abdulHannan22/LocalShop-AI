@@ -2,6 +2,7 @@
 import MediaQuery from "./media-query";
 
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 import type { CatalogProduct, RankedProduct, ShoppingIntent } from "../lib/catalog";
 
 type Recommendation = {
@@ -302,7 +303,7 @@ export function Storefront({ slug }: { slug: string }) {
           <div>
             <p className="eyebrow">Conversational shopping</p>
             <h1>Tell us what you need. We will find the right product.</h1>
-            <p>Describe your budget, use case and preferences — in English, Hindi, or Hinglish. Recommendations come only from {storeName}'s verified catalogue.</p>
+            <p>Describe your budget, use case and preferences — in English, Hindi, or Hinglish. Recommendations come only from {storeName}&apos;s verified catalogue.</p>
             <form onSubmit={recommend}>
               <MediaQuery onResult={setQuery} />
               <textarea required minLength={5} maxLength={500} placeholder="e.g. 2000 ke andar wireless headphones chahiye online class ke liye" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -593,7 +594,7 @@ export function Storefront({ slug }: { slug: string }) {
       <header className="storefront-header">
         <a className="store-logo" href={`/store/${slug}`}><span>L</span><strong>{storeName}</strong></a>
         <nav>
-          <a href="/">Home</a>
+          <Link href="/">Home</Link>
           <button type="button" className={`store-nav-button ${view === "shop" ? "store-nav-active" : ""}`} onClick={() => setView("shop")}>Shop</button>
           <button type="button" className={`store-nav-button ${view === "cart" ? "store-nav-active" : ""}`} onClick={() => setView("cart")}>
             Cart {cartCount > 0 && <span className="store-cart-badge">{cartCount}</span>}
